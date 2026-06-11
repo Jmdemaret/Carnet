@@ -36,8 +36,9 @@ contenu) développés séparément.
 - **Phase 1 (socle)** terminée et fusionnée : backend Fastify+Prisma/SQLite, auth
   JWT, lecture (tableau de bord/élève/bulletin), encodage des cotes, admin CRUD,
   bulletin PDF, analyse. 82 tests backend.
-- **2.A remarques IA (LLM Haiku)** fusionnée — sera **complétée** par une version
-  sans tokens (décision #2).
+- **2.A remarques IA (LLM Haiku)** fusionnée, **complétée par le Lot 6** : la
+  remarque est désormais générée **sans tokens par défaut** (gabarit), le LLM
+  restant une option (décision #2).
 - À recentrer/compléter selon les lots ci-dessous.
 
 ## Lots (ordre conseillé) & estimations
@@ -62,8 +63,9 @@ contenu) développés séparément.
 - [ ] **Lot 4 — Import d'évaluations sans tokens** (~2–3 j, après exemples) :
   parseur du format tableur ; **rapprochement flou** des noms avec la liste de
   classe ; total + points par section ; écran de validation.
-- [ ] **Lot 6 — IA sans tokens** (~0,5–1 j) : remarques par gabarit déterministe
-  (LLM optionnel).
+- [x] **Lot 6 — IA sans tokens** (fait) : remarques par **gabarit déterministe
+  sans tokens par défaut** (aucune clé requise) ; bascule **« Rédaction par IA »**
+  optionnelle (Haiku via `ANTHROPIC_API_KEY`, dégrade en 503 propre si absente).
 - [ ] **Lot 5 — Journal / agenda / planning** (~3–5 j) : séances, calendrier,
   ce qui a été vu, devoirs (module neuf).
 - [ ] **Lot 7 — Intégration** avec les 2 modules de contenu (à définir).
