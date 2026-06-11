@@ -1,5 +1,7 @@
 import { prisma } from "../prisma.js";
-import { parseISO, isoDate, isoWeekday, computeOccurrences } from "../services/journal.js";
+import { parseISO, isoDate, isoWeekday, computeOccurrences, evalDateToISO } from "../services/journal.js";
+
+const MONTH_RE = /^\d{4}-\d{2}$/;
 
 // Normalise un champ texte : null si vide/absent, undefined (sentinelle) si type invalide.
 function cleanStr(v) {
@@ -92,5 +94,52 @@ export async function journalRoutes(app) {
     if (!existing) return reply.code(404).send({ error: "Séance introuvable" });
     await prisma.session.delete({ where: { id } });
     return { deleted: true };
+  });
+
+  // Agenda d'un mois : séances + échéances de devoirs + évaluations, agrégés par jour.
+  app.get("/api/classes/:id/agenda", { preHandler: app.requireAuth }, async (request, reply) => {
+    const klassId = Number(request.params.id);
+    if (!Number.isInteger(klassId)) return reply.code(400).send({ error: "ID invalide" });
+    const month = request.query.month;
+    if (!MONTH_RE.test(month || "")) return reply.code(400).send({ error: "month doit être au format AAAA-MM" });
+    const [y, mo] = month.split("-").map(Number);
+    if (mo < 1 || mo > 12) return reply.code(400).send({ error: "mois invalide" });
+
+    const start = new Date(Date.UTC(y, mo - 1, 1));
+    const end = new Date(Date.UTC(y, mo, 0)); // dernier jour du mois
+    const startISO = isoDate(start);
+    const endISO = isoDate(end);
+
+    const slots = await prisma.scheduleSlot.findMany({ where: { klassId } });
+    const occ = computeOccurrences(slots, start, end);
+
+    const sessionsInMonth = await prisma.session.findMany({ where: { klassId, date: { gte: startISO, lte: endISO } } });
+    const sByKey = new Map(sessionsInMonth.map((s) => [`${s.slotId}|${s.date}`, s]));
+    const devoirs = await prisma.session.findMany({ where: { klassId, devoirEcheance: { gte: startISO, lte: endISO } } });
+    const evals = await prisma.evaluation.findMany({ where: { klassId }, include: { period: true, subject: true } });
+
+    const byDate = {};
+    const ensure = (d) => (byDate[d] ||= { seances: [], devoirs: [], evaluations: [] });
+
+    for (const o of occ) {
+      const s = sByKey.get(`${o.slotId}|${o.date}`) || null;
+      ensure(o.date).seances.push({
+        slotId: o.slotId, date: o.date, weekday: o.weekday, startTime: o.startTime, endTime: o.endTime,
+        titre: s ? s.titre : null, contenu: s ? s.contenu : null, devoirs: s ? s.devoirs : null,
+        devoirEcheance: s ? s.devoirEcheance : null,
+        filled: !!(s && (s.titre || s.contenu || s.devoirs)), sessionId: s ? s.id : null,
+      });
+    }
+    for (const d of devoirs) {
+      ensure(d.devoirEcheance).devoirs.push({ sessionId: d.id, sessionDate: d.date, titre: d.titre, devoirs: d.devoirs });
+    }
+    for (const e of evals) {
+      const iso = evalDateToISO(e.date, e.period);
+      if (iso && iso >= startISO && iso <= endISO) {
+        ensure(iso).evaluations.push({ id: e.id, titre: e.titre, type: e.type, subject: e.subject.nom, abbr: e.subject.abbr, hue: e.subject.hue });
+      }
+    }
+
+    return { month, year: y, monthIndex: mo, startISO, endISO, byDate };
   });
 }

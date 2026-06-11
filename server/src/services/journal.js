@@ -43,4 +43,29 @@ function computeOccurrences(slots, debut, fin) {
   return out;
 }
 
-export { ISO_DATE_RE, parseISO, isoDate, isoWeekday, computeOccurrences };
+// "JJ/MM" (date d'évaluation, sans année) + période → ISO "YYYY-MM-DD".
+// Choisit l'année (début ou fin de période) qui fait tomber la date dans la période.
+// null si format invalide.
+function evalDateToISO(ddmm, period) {
+  const m = /^(\d{1,2})\/(\d{1,2})$/.exec(typeof ddmm === "string" ? ddmm.trim() : "");
+  if (!m) return null;
+  const day = Number(m[1]);
+  const month = Number(m[2]);
+  const yStart = period.debut.getUTCFullYear();
+  const yEnd = period.fin.getUTCFullYear();
+  const debutMs = Date.UTC(yStart, period.debut.getUTCMonth(), period.debut.getUTCDate());
+  const finMs = Date.UTC(yEnd, period.fin.getUTCMonth(), period.fin.getUTCDate());
+  const candidates = yStart === yEnd ? [yStart] : [yStart, yEnd];
+  for (const y of candidates) {
+    const dt = new Date(Date.UTC(y, month - 1, day));
+    if (dt.getUTCMonth() === month - 1 && dt.getUTCDate() === day) {
+      const ms = dt.getTime();
+      if (ms >= debutMs && ms <= finMs) return dt.toISOString().slice(0, 10);
+    }
+  }
+  // Repli : année de début si la date est valide.
+  const dt = new Date(Date.UTC(yStart, month - 1, day));
+  return dt.getUTCMonth() === month - 1 && dt.getUTCDate() === day ? dt.toISOString().slice(0, 10) : null;
+}
+
+export { ISO_DATE_RE, parseISO, isoDate, isoWeekday, computeOccurrences, evalDateToISO };
