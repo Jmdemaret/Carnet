@@ -6,6 +6,7 @@ const NAV = [
   { id: "dashboard", label: "Tableau de bord", icon: "dashboard" },
   { id: "eleves",    label: "Élèves",          icon: "students" },
   { id: "evals",     label: "Évaluations",     icon: "clipboard" },
+  { id: "journal",   label: "Journal",         icon: "clock" },
   { id: "injection", label: "Injection",       icon: "scan" },
   { id: "bulletins", label: "Bulletins",       icon: "doc" },
 ];

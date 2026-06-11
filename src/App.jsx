@@ -9,6 +9,7 @@ import { ScreenEvaluations } from "./screens/Evaluations.jsx";
 import { ScreenInjection } from "./screens/Injection.jsx";
 import { ScreenAnalyse } from "./screens/Analyse.jsx";
 import { ScreenProgramme } from "./screens/Programme.jsx";
+import { ScreenJournal } from "./screens/Journal.jsx";
 import { ScreenParents } from "./screens/Parents.jsx";
 import { ScreenAdmin } from "./screens/Admin.jsx";
 import { ScreenBulletin } from "./screens/Bulletin.jsx";
@@ -77,6 +78,7 @@ export default function App() {
     eleves: { t: "Élèves", c: "Classe 3e B" },
     eleve: { t: eleve ? `${eleve.prenom || eleve.p} ${eleve.nom || eleve.n}` : "Élève", c: "Élèves · 3e B" },
     evals: { t: "Évaluations", c: "Classe 3e B" },
+    journal: { t: "Journal de classe", c: "Horaire & séances" },
     injection: { t: "Injection des évaluations", c: "Import IA" },
     analyse: { t: "Analyse", c: "Classe 3e B" },
     programme: { t: "Programme & couverture", c: "Classe 3e B" },
@@ -106,6 +108,7 @@ export default function App() {
           {route === "eleves" && <ScreenEleves klassId={klass?.id} onOpenEleve={openEleve} />}
           {route === "eleve" && <ScreenEleve studentId={eleve?.id} period={period} />}
           {route === "evals" && <ScreenEvaluations period={period} klassId={klass?.id} />}
+          {route === "journal" && <ScreenJournal klassId={klass?.id} />}
           {route === "injection" && <ScreenInjection />}
           {route === "analyse" && <ScreenAnalyse period={period} klassId={klass?.id} onOpenEleve={openEleve} />}
           {route === "programme" && <ScreenProgramme period={period} />}
