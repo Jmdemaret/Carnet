@@ -52,7 +52,7 @@ contenu) développés séparément.
   par rôle** appliquée côté serveur ; action « rendre administrateur » ; **CRUD
   élèves** (ajout/édition/suppression + **collage d'une liste** de classe) ;
   création de classe accessible au prof.
-- [ ] **Lot 2 — Évaluations structurées** (~1,5–2,5 j) : sections/titres avec
+- [x] **Lot 2 — Évaluations structurées** (fait) : sections/titres avec
   points (barème par section) ; encodage adapté.
 - [ ] **Lot 3 — Statuts d'absence + calcul** (~1–2 j) : statut par cote
   (noté / absent justifié / non justifié / dispensé) ; calcul conforme à la
