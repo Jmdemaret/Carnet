@@ -189,70 +189,88 @@ function AdminMatieres() {
 }
 
 /* ============ Paramètres ============ */
+const dmy = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : "—");
+
 function AdminParams() {
-  const [seuil, setSeuil] = useState(6);
-  const [echelle, setEchelle] = useState("10");
-  const [arrondi, setArrondi] = useState("0.5");
-  const periodes = [
-    { p: "1", d: "01/09 → 30/11", b: "Remis le 05/12", on: false },
-    { p: "2", d: "01/12 → 15/03", b: "Remis le 20/03", on: true },
-    { p: "3", d: "16/03 → 30/06", b: "Remis le 28/06", on: false }];
+  const canWrite = useAuth().user?.isAdmin;
+  const [periods, setPeriods] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [edit, setEdit] = useState(null);
+  const [draft, setDraft] = useState(null);
+  const [saving, setSaving] = useState(false);
+
+  function load() {
+    setLoading(true);
+    api("/admin/periods").then(setPeriods).catch((e) => setError(e.message)).finally(() => setLoading(false));
+  }
+  useEffect(() => { load(); }, []);
+
+  function openEdit(p) {
+    setEdit(p);
+    setDraft({ label: p.label, debut: (p.debut || "").slice(0, 10), fin: (p.fin || "").slice(0, 10), anneeScolaire: p.anneeScolaire, courante: p.courante });
+  }
+  async function save() {
+    if (!canWrite) return;
+    setSaving(true); setError(null);
+    try {
+      await api(`/admin/periods/${edit.code}`, { method: "PUT", body: JSON.stringify({
+        label: draft.label, debut: draft.debut, fin: draft.fin, anneeScolaire: draft.anneeScolaire, courante: draft.courante,
+      }) });
+      setEdit(null); load();
+    } catch (e) { setError(e.message); } finally { setSaving(false); }
+  }
+
+  const annee = periods[0]?.anneeScolaire || "—";
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "var(--gap)" }}>
-      <Card>
-        <h3 style={{ font: "700 16px/1 var(--font-display)", margin: "0 0 4px", color: "var(--ink)" }}>Cotation</h3>
-        <p style={{ fontSize: 12.5, color: "var(--ink-soft)", margin: "0 0 6px" }}>Règles de notation par défaut de l'établissement.</p>
-        <ParamRow label="Échelle de cotation" hint="Note maximale par défaut des évaluations.">
-          <SegTabs size="sm" value={echelle} onChange={setEchelle} tabs={[{ v: "10", label: "/10" }, { v: "20", label: "/20" }, { v: "comp", label: "Compétences" }]} />
-        </ParamRow>
-        <ParamRow label="Arrondi des moyennes" hint="Pas d'arrondi appliqué.">
-          <SegTabs size="sm" value={arrondi} onChange={setArrondi} tabs={[{ v: "0.1", label: "0,1" }, { v: "0.5", label: "0,5" }, { v: "1", label: "1,0" }]} />
-        </ParamRow>
-        <ParamRow label={`Seuil de difficulté : ${seuil},0/10`} hint="En dessous, l'élève est signalé « en difficulté ».">
-          <input type="range" min={3} max={8} step={1} value={seuil} onChange={(e) => setSeuil(+e.target.value)} style={{ width: 180, accentColor: "var(--primary)" }} />
-        </ParamRow>
-      </Card>
-
       <Card pad={false}>
-        <div style={{ padding: "16px 18px 6px" }}>
-          <h3 style={{ font: "700 16px/1 var(--font-display)", margin: 0, color: "var(--ink)" }}>Année scolaire & périodes</h3>
-          <p style={{ fontSize: 12.5, color: "var(--ink-soft)", margin: "3px 0 0" }}>2025-2026 · 3 périodes</p>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "16px 18px 6px", flexWrap: "wrap", gap: 8 }}>
+          <div>
+            <h3 style={{ font: "700 16px/1 var(--font-display)", margin: 0, color: "var(--ink)" }}>Année scolaire & périodes</h3>
+            <p style={{ fontSize: 12.5, color: "var(--ink-soft)", margin: "3px 0 0" }}>{annee} · {periods.length} période{periods.length > 1 ? "s" : ""}</p>
+          </div>
+          {!canWrite && <span style={{ fontSize: 12, color: "var(--ink-soft)", fontStyle: "italic" }}>Réservé aux administrateurs</span>}
         </div>
-        {periodes.map((r) => (
-          <div key={r.p} style={{ display: "flex", alignItems: "center", gap: 14, padding: "12px 18px", borderTop: "1px solid var(--border)" }}>
+        {error && <div style={{ padding: "0 18px 8px", color: "oklch(0.52 0.16 25)", fontSize: 13 }}>{error}</div>}
+        {loading && <p style={{ padding: "0 18px 14px", margin: 0, color: "var(--ink-soft)", fontSize: 13.5 }}>Chargement…</p>}
+        {periods.map((p) => (
+          <div key={p.code} style={{ display: "flex", alignItems: "center", gap: 14, padding: "12px 18px", borderTop: "1px solid var(--border)" }}>
             <span style={{ width: 38, height: 38, borderRadius: 10, flex: "none", display: "grid", placeItems: "center", fontWeight: 800, fontFamily: "var(--font-display)",
-              background: r.on ? "var(--primary-soft)" : "var(--surface-2)", color: r.on ? "var(--primary-ink)" : "var(--ink-soft)" }}>P{r.p}</span>
-            <div style={{ flex: 1 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
-                <span style={{ fontWeight: 600, fontSize: 14, color: "var(--ink)" }}>Période {r.p}</span>
-                {r.on && <span style={{ fontSize: 11, fontWeight: 700, color: "oklch(0.5 0.13 150)", background: "oklch(0.95 0.05 150)", padding: "2px 8px", borderRadius: 6 }}>En cours</span>}
+              background: p.courante ? "var(--primary-soft)" : "var(--surface-2)", color: p.courante ? "var(--primary-ink)" : "var(--ink-soft)" }}>{p.code}</span>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 9, flexWrap: "wrap" }}>
+                <span style={{ fontWeight: 600, fontSize: 14, color: "var(--ink)" }}>{p.label}</span>
+                {p.courante && <span style={{ fontSize: 11, fontWeight: 700, color: "oklch(0.5 0.13 150)", background: "oklch(0.95 0.05 150)", padding: "2px 8px", borderRadius: 6 }}>En cours</span>}
               </div>
-              <div style={{ fontSize: 12.5, color: "var(--ink-soft)", marginTop: 2 }}>{r.d} · {r.b}</div>
+              <div style={{ fontSize: 12.5, color: "var(--ink-soft)", marginTop: 2, fontFamily: "var(--font-num)" }}>{dmy(p.debut)} → {dmy(p.fin)}</div>
             </div>
-            <button className="btn" style={iconBtn}><Icon name="edit" size={15} /></button>
+            {canWrite && <button className="btn" style={iconBtn} onClick={() => openEdit(p)} title="Modifier la période"><Icon name="edit" size={15} /></button>}
           </div>
         ))}
       </Card>
 
-      <Card>
-        <h3 style={{ font: "700 16px/1 var(--font-display)", margin: "0 0 6px", color: "var(--ink)" }}>Assistant IA & confidentialité</h3>
-        <ToggleRow label="Suggestions IA (remarques, thèmes)" desc="L'IA propose, l'enseignant valide systématiquement." on />
-        <ToggleRow label="Extraction par scan (bêta)" desc="OCR des sujets et copies — fiabilité variable, validation obligatoire." on={false} />
-        <ToggleRow label="Journalisation des accès (RGPD)" desc="Trace les consultations des données sensibles." on locked />
-        <ToggleRow label="Anonymisation des rapports direction" desc="Masque les noms dans les statistiques agrégées." on />
-      </Card>
+      <Drawer open={!!edit} onClose={() => setEdit(null)} title={edit ? `Période ${edit.code}` : ""}
+        sub="Dates et libellé de la période (utilisés pour les bulletins et l'agenda)."
+        footer={<><Btn kind="quiet" onClick={() => setEdit(null)}>Annuler</Btn><Btn kind="primary" icon="check" onClick={save} disabled={saving || !draft?.label?.trim() || !draft?.debut || !draft?.fin}>{saving ? "…" : "Enregistrer"}</Btn></>}>
+        {draft && (
+          <div>
+            <FormField label="Libellé"><TextInput value={draft.label} onChange={(e) => setDraft({ ...draft, label: e.target.value })} /></FormField>
+            <FormField label="Année scolaire" hint="ex. 2025-2026"><TextInput value={draft.anneeScolaire} onChange={(e) => setDraft({ ...draft, anneeScolaire: e.target.value })} style={{ width: 160 }} /></FormField>
+            <FormField label="Début">
+              <input type="date" value={draft.debut} onChange={(e) => setDraft({ ...draft, debut: e.target.value })} style={paramDateStyle} />
+            </FormField>
+            <FormField label="Fin">
+              <input type="date" value={draft.fin} onChange={(e) => setDraft({ ...draft, fin: e.target.value })} style={paramDateStyle} />
+            </FormField>
+            <FormField label="Période courante" hint="Une seule période peut être « en cours ».">
+              <Switch on={!!draft.courante} onClick={() => setDraft({ ...draft, courante: !draft.courante })} />
+            </FormField>
+          </div>
+        )}
+      </Drawer>
     </div>
   );
 }
-function ParamRow({ label, hint, children }) {
-  return <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, padding: "12px 0", borderTop: "1px solid var(--border)", flexWrap: "wrap" }}>
-    <div><div style={{ fontSize: 14, fontWeight: 600, color: "var(--ink)" }}>{label}</div><div style={{ fontSize: 12.5, color: "var(--ink-soft)", marginTop: 2 }}>{hint}</div></div>{children}
-  </div>;
-}
-function ToggleRow({ label, desc, on, locked }) {
-  const [v, setV] = useState(on);
-  return <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, padding: "12px 0", borderTop: "1px solid var(--border)" }}>
-    <div><div style={{ fontSize: 14, fontWeight: 600, color: "var(--ink)", display: "flex", alignItems: "center", gap: 7 }}>{label}{locked && <Icon name="lock" size={12} style={{ color: "var(--ink-soft)" }} />}</div><div style={{ fontSize: 12.5, color: "var(--ink-soft)", marginTop: 2 }}>{desc}</div></div>
-    <Switch on={v} onClick={() => setV((x) => !x)} disabled={locked} />
-  </div>;
-}
+const paramDateStyle = { fontFamily: "var(--font-ui)", fontSize: 14, padding: "9px 12px", borderRadius: 10, border: "1px solid var(--border)", background: "var(--surface)", color: "var(--ink)", width: 180 };

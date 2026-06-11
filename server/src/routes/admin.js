@@ -298,6 +298,55 @@ export async function adminRoutes(app) {
   });
 
   // ──────────────────────────────────────────────
+  // PERIODS (année scolaire & périodes)
+  // ──────────────────────────────────────────────
+
+  app.get("/api/admin/periods", { preHandler: app.requireAuth }, async () => {
+    return prisma.period.findMany({ orderBy: { code: "asc" } });
+  });
+
+  app.put("/api/admin/periods/:code", { preHandler: app.requireAdmin }, async (request, reply) => {
+    const { code } = request.params;
+    const existing = await prisma.period.findUnique({ where: { code } });
+    if (!existing) return reply.code(404).send({ error: "Période introuvable" });
+
+    const body = request.body || {};
+    const data = {};
+    if (body.label !== undefined) {
+      if (typeof body.label !== "string" || body.label.trim() === "") return reply.code(400).send({ error: "label ne peut pas être vide" });
+      data.label = body.label.trim();
+    }
+    if (body.anneeScolaire !== undefined) {
+      if (typeof body.anneeScolaire !== "string" || body.anneeScolaire.trim() === "") return reply.code(400).send({ error: "anneeScolaire ne peut pas être vide" });
+      data.anneeScolaire = body.anneeScolaire.trim();
+    }
+    if (body.debut !== undefined) {
+      const d = new Date(body.debut);
+      if (Number.isNaN(d.getTime())) return reply.code(400).send({ error: "date de début invalide" });
+      data.debut = d;
+    }
+    if (body.fin !== undefined) {
+      const d = new Date(body.fin);
+      if (Number.isNaN(d.getTime())) return reply.code(400).send({ error: "date de fin invalide" });
+      data.fin = d;
+    }
+    const debut = data.debut ?? existing.debut;
+    const fin = data.fin ?? existing.fin;
+    if (debut.getTime() >= fin.getTime()) return reply.code(400).send({ error: "La date de début doit précéder la date de fin" });
+
+    // Une seule période « courante » à la fois.
+    if (body.courante === true) {
+      await prisma.period.updateMany({ data: { courante: false } });
+      data.courante = true;
+    } else if (body.courante === false) {
+      data.courante = false;
+    }
+
+    const updated = await prisma.period.update({ where: { code }, data });
+    return updated;
+  });
+
+  // ──────────────────────────────────────────────
   // ROLES
   // ──────────────────────────────────────────────
 
