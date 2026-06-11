@@ -1,0 +1,24 @@
+{
+  "name": "carnet-server",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "node src/server.js",
+    "start": "node src/server.js",
+    "seed": "node prisma/seed.js",
+    "migrate": "prisma migrate dev",
+    "generate": "prisma generate",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@fastify/jwt": "^9.0.4",
+    "@prisma/client": "^6.2.1",
+    "bcryptjs": "^2.4.3",
+    "fastify": "^5.2.1"
+  },
+  "devDependencies": {
+    "prisma": "^6.2.1",
+    "vitest": "^2.1.8"
+  }
+}
