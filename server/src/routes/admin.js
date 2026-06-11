@@ -132,6 +132,12 @@ export async function adminRoutes(app) {
       data.titulaireId = Number(titulaireId);
     }
     const klass = await prisma.klass.create({ data });
+    // Mono-prof : rattache d'emblée les matières actives à la nouvelle classe
+    // pour qu'on puisse y créer des évaluations sans étape manuelle.
+    const subjects = await prisma.subject.findMany({ where: { active: true }, select: { id: true } });
+    if (subjects.length) {
+      await prisma.classSubject.createMany({ data: subjects.map((s) => ({ klassId: klass.id, subjectId: s.id })) });
+    }
     return reply.code(201).send(klass);
   });
 

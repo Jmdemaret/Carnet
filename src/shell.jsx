@@ -66,7 +66,7 @@ export function Sidebar({ route, onNav, collapsed, user, onLogout }) {
   );
 }
 
-export function TopBar({ period, onPeriod, onToggleNav, right, title, crumb }) {
+export function TopBar({ period, onPeriod, onToggleNav, right, title, crumb, classes, klassId, onKlass }) {
   return (
     <header style={{ height: 64, flex: "none", borderBottom: "1px solid var(--border)", background: "var(--surface)",
       display: "flex", alignItems: "center", gap: 16, padding: "0 22px", position: "sticky", top: 0, zIndex: 20 }}>
@@ -80,11 +80,15 @@ export function TopBar({ period, onPeriod, onToggleNav, right, title, crumb }) {
           whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{title}</div>
       </div>
       <div style={{ flex: 1 }} />
-      <div className="search-box" style={{ display: "flex", alignItems: "center", gap: 8, background: "var(--surface-2)",
-        borderRadius: 10, padding: "8px 13px", color: "var(--ink-soft)", minWidth: 200 }}>
-        <Icon name="search" size={16} />
-        <span style={{ fontSize: 13.5 }}>Rechercher un élève…</span>
-      </div>
+      {classes && classes.length > 0 && (
+        <div style={{ display: "flex", alignItems: "center", gap: 8, background: "var(--surface-2)", borderRadius: 10, padding: "4px 10px 4px 13px", color: "var(--ink-soft)" }}>
+          <Icon name="students" size={16} />
+          <select value={klassId || ""} onChange={(e) => onKlass && onKlass(Number(e.target.value))} title="Classe affichée"
+            style={{ fontFamily: "var(--font-ui)", fontSize: 13.5, fontWeight: 700, padding: "6px 6px", borderRadius: 8, border: "none", background: "transparent", color: "var(--ink)", cursor: "pointer", outline: "none" }}>
+            {classes.map((c) => <option key={c.id} value={c.id}>{c.nom}</option>)}
+          </select>
+        </div>
+      )}
       <SegTabs tabs={PERIODS.map((p) => ({ v: p, label: p }))} value={period} onChange={onPeriod} size="sm" />
       <button className="btn" style={{ border: "1px solid var(--border)", background: "var(--surface)", borderRadius: 9,
         width: 36, height: 36, display: "grid", placeItems: "center", cursor: "pointer", color: "var(--ink-soft)", position: "relative", flex: "none" }}>

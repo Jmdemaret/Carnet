@@ -35,12 +35,13 @@ export default function App() {
   const [eleve, setEleve] = useState(STUDENTS.find((s) => s.focus) || STUDENTS[0]);
   const [period, setPeriod] = useState("P2");
   const [collapsed, setCollapsed] = useState(false);
+  const [classes, setClasses] = useState([]);
   const [klass, setKlass] = useState(null);
   useEffect(() => {
     if (!user) return;
     api("/classes")
-      .then((cs) => setKlass(cs.find((c) => c.nom === "3e B") || cs[0] || null))
-      .catch(() => setKlass(null));
+      .then((cs) => { const act = cs.filter((c) => c.active); setClasses(act); setKlass((cur) => cur || act.find((c) => c.nom === "3e B") || act[0] || null); })
+      .catch(() => { setClasses([]); setKlass(null); });
   }, [user]);
 
   const vars = {
@@ -73,18 +74,19 @@ export default function App() {
     background: "var(--bg)",
   };
 
+  const cn = klass ? klass.nom : "—";
   const titles = {
-    dashboard: { t: "Tableau de bord", c: "Classe 3e B" },
-    eleves: { t: "Élèves", c: "Classe 3e B" },
-    eleve: { t: eleve ? `${eleve.prenom || eleve.p} ${eleve.nom || eleve.n}` : "Élève", c: "Élèves · 3e B" },
-    evals: { t: "Évaluations", c: "Classe 3e B" },
+    dashboard: { t: "Tableau de bord", c: `Classe ${cn}` },
+    eleves: { t: "Élèves", c: `Classe ${cn}` },
+    eleve: { t: eleve ? `${eleve.prenom || eleve.p} ${eleve.nom || eleve.n}` : "Élève", c: `Élèves · ${cn}` },
+    evals: { t: "Évaluations", c: `Classe ${cn}` },
     journal: { t: "Journal de classe", c: "Horaire & séances" },
     injection: { t: "Injection des évaluations", c: "Import IA" },
-    analyse: { t: "Analyse", c: "Classe 3e B" },
-    programme: { t: "Programme & couverture", c: "Classe 3e B" },
-    parents: { t: "Communication parents", c: "Classe 3e B" },
+    analyse: { t: "Analyse", c: `Classe ${cn}` },
+    programme: { t: "Programme & couverture", c: `Classe ${cn}` },
+    parents: { t: "Communication parents", c: `Classe ${cn}` },
     admin: { t: "Administration", c: "Établissement" },
-    bulletins: { t: "Bulletins", c: "Classe 3e B · Période " + period },
+    bulletins: { t: "Bulletins", c: `Classe ${cn} · Période ${period}` },
   };
   const head = titles[route] || { t: route, c: "3e B" };
 
@@ -101,7 +103,8 @@ export default function App() {
       <div style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0, height: "100%" }}>
         <div className="no-print">
           <TopBar period={period} onPeriod={setPeriod} onToggleNav={() => setCollapsed((c) => !c)}
-            title={head.t} crumb={head.c} />
+            title={head.t} crumb={head.c}
+            classes={classes} klassId={klass?.id} onKlass={(id) => setKlass(classes.find((c) => c.id === id) || null)} />
         </div>
         <main className="main-scroll" style={{ flex: 1, overflowY: "auto", padding: "var(--gap)" }}>
           {route === "dashboard" && <ScreenDashboard period={period} klassId={klass?.id} onOpenEleve={openEleve} />}
