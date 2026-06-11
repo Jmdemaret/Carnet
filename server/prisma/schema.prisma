@@ -40,7 +40,14 @@ model User {
   role         String
   scope        String
   actif        Boolean @default(true)
+  isAdmin      Boolean @default(false)
   classes      Klass[]
+}
+
+model Role {
+  key    String  @id
+  label  String
+  active Boolean @default(true)
 }
 
 model Klass {

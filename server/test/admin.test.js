@@ -2,8 +2,9 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { buildApp } from "../src/app.js";
 
 let app;
-let dirToken;   // direction (Luis Garcia) — all mutations allowed
-let titToken;   // titulaire (Camille Lambert) — reads allowed, mutations 403
+let dirToken;     // admin (Luis Garcia) — all mutations allowed
+let titToken;     // admin (Camille Lambert) — reads + mutations (isAdmin)
+let nonAdminToken; // titulaire non-admin (Marc Denis) — reads allowed, mutations 403
 
 beforeAll(async () => {
   app = buildApp();
@@ -22,6 +23,13 @@ beforeAll(async () => {
     payload: { email: "camille.lambert@carnet.be", password: "carnet2026" },
   });
   titToken = titRes.json().token;
+
+  const nonAdminRes = await app.inject({
+    method: "POST",
+    url: "/api/auth/login",
+    payload: { email: "marc.denis@carnet.be", password: "carnet2026" },
+  });
+  nonAdminToken = nonAdminRes.json().token;
 });
 
 afterAll(async () => {
@@ -35,6 +43,14 @@ const auth = (t) => ({ authorization: `Bearer ${t}` });
 // ──────────────────────────────────────────────
 describe("admin — subjects", () => {
   let createdId;
+
+  afterAll(async () => {
+    // Cleanup: ensure the created subject is deleted so other test files see 8 subjects
+    if (createdId) {
+      const { prisma } = await import("../src/prisma.js");
+      await prisma.subject.delete({ where: { id: createdId } }).catch(() => {});
+    }
+  });
 
   it("titulaire peut lire les matières (GET 200)", async () => {
     const res = await app.inject({
@@ -121,11 +137,19 @@ describe("admin — subjects", () => {
     expect(found.active).toBe(false);
   });
 
-  it("mutation par titulaire → 403", async () => {
+  it("DELETE subject créé (cleanup)", async () => {
+    // import prisma directly to clean up since no DELETE route exists for subjects
+    const { prisma } = await import("../src/prisma.js");
+    await prisma.subject.delete({ where: { id: createdId } });
+    const list = (await app.inject({ method: "GET", url: "/api/admin/subjects", headers: auth(dirToken) })).json();
+    expect(list.some((s) => s.id === createdId)).toBe(false);
+  });
+
+  it("mutation par non-admin → 403", async () => {
     const res = await app.inject({
       method: "POST",
       url: "/api/admin/subjects",
-      headers: auth(titToken),
+      headers: auth(nonAdminToken),
       payload: { nom: "Test", abbr: "TX", hue: 0, pondForm: 50, pondCert: 50 },
     });
     expect(res.statusCode).toBe(403);
@@ -187,11 +211,11 @@ describe("admin — classes", () => {
     expect(res.json().active).toBe(false);
   });
 
-  it("mutation classe par titulaire → 403", async () => {
+  it("mutation classe par non-admin → 403", async () => {
     const res = await app.inject({
       method: "POST",
       url: "/api/admin/classes",
-      headers: auth(titToken),
+      headers: auth(nonAdminToken),
       payload: { nom: "5e A", niveau: "5e", anneeScolaire: "2025-2026" },
     });
     expect(res.statusCode).toBe(403);
@@ -327,11 +351,11 @@ describe("admin — motifs", () => {
     expect(list.some((m) => m.id === motifId)).toBe(false);
   });
 
-  it("POST motif par titulaire → 403", async () => {
+  it("POST motif par non-admin → 403", async () => {
     const res = await app.inject({
       method: "POST",
       url: "/api/admin/motifs",
-      headers: auth(titToken),
+      headers: auth(nonAdminToken),
       payload: { category: "pos", label: "Test" },
     });
     expect(res.statusCode).toBe(403);
@@ -491,11 +515,11 @@ describe("admin — users", () => {
     expect(res.statusCode).toBe(200);
   });
 
-  it("POST user par titulaire → 403", async () => {
+  it("POST user par non-admin → 403", async () => {
     const res = await app.inject({
       method: "POST",
       url: "/api/admin/users",
-      headers: auth(titToken),
+      headers: auth(nonAdminToken),
       payload: { nom: "Test", email: "tit.test@carnet.be", role: "enseignant", scope: "Test" },
     });
     expect(res.statusCode).toBe(403);
