@@ -13,11 +13,13 @@ export function RemarquesTab({ student, results, period = "P2" }) {
   const [state, setState] = useState("empty"); // empty | loading | ready | validated | error
   const [text, setText] = useState("");
   const [error, setError] = useState(null);
+  const [useIa, setUseIa] = useState(false);
 
   function generate() {
     setState("loading");
     setError(null);
-    api(`/students/${student.id}/bulletin/remark?period=${period}`, { method: "POST" })
+    const engine = useIa ? "ia" : "template";
+    api(`/students/${student.id}/bulletin/remark?period=${period}&engine=${engine}`, { method: "POST" })
       .then((d) => { setText(d.remark); setState("ready"); })
       .catch((e) => { setError(e.message || "Échec de la génération"); setState("error"); });
   }
@@ -38,9 +40,13 @@ export function RemarquesTab({ student, results, period = "P2" }) {
               display: "grid", placeItems: "center", margin: "0 auto 13px" }}><Icon name="sparkle" size={22} stroke={2} /></div>
             <p style={{ fontSize: 14, color: "var(--ink)", fontWeight: 600, margin: "0 0 4px" }}>Générer une proposition de remarque</p>
             <p style={{ fontSize: 13, color: "var(--ink-soft)", margin: "0 0 16px", maxWidth: 380, marginInline: "auto" }}>
-              L'assistant s'appuie sur les cotes, la tendance, le comportement et les aménagements. Vous gardez la main : <b>rien n'est publié sans votre validation.</b>
+              Rédigée à partir des cotes, de la tendance, du comportement et des aménagements — <b>sans IA</b> par défaut. Vous gardez la main : <b>rien n'est publié sans votre validation.</b>
             </p>
             <Btn kind="ai" icon="sparkle" onClick={generate}>Proposer une remarque</Btn>
+            <label style={{ display: "inline-flex", alignItems: "center", gap: 7, marginTop: 14, fontSize: 12.5, color: "var(--ink-soft)", cursor: "pointer" }}>
+              <input type="checkbox" checked={useIa} onChange={(e) => setUseIa(e.target.checked)} style={{ cursor: "pointer" }} />
+              Rédaction par IA (si configurée)
+            </label>
           </div>
         )}
 
@@ -48,7 +54,7 @@ export function RemarquesTab({ student, results, period = "P2" }) {
           <div style={{ padding: "34px 0", textAlign: "center", color: "var(--ink-soft)" }}>
             <div className="spinner" style={{ width: 26, height: 26, border: "3px solid var(--ai-border)", borderTopColor: "var(--ai-ink)",
               borderRadius: "50%", margin: "0 auto 12px", animation: "spin .8s linear infinite" }} />
-            <span style={{ fontSize: 13.5 }}>L'IA analyse les résultats de {prenom}…</span>
+            <span style={{ fontSize: 13.5 }}>{useIa ? "L'IA analyse" : "Analyse"} les résultats de {prenom}…</span>
           </div>
         )}
 
