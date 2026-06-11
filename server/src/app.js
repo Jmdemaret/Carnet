@@ -4,18 +4,22 @@ import { authRoutes } from "./auth/routes.js";
 import { referenceRoutes } from "./routes/reference.js";
 import { classRoutes } from "./routes/classes.js";
 import { studentRoutes } from "./routes/students.js";
+import { evaluationRoutes } from "./routes/evaluations.js";
 
 export function buildApp(opts = {}) {
   const app = Fastify({ logger: opts.logger ?? false });
 
-  app.register(async (instance) => {
-    await authPlugin(instance);
-    instance.get("/api/health", async () => ({ ok: true }));
-    await authRoutes(instance);
-    await referenceRoutes(instance);
-    await classRoutes(instance);
-    await studentRoutes(instance);
-  });
+  // Register auth + routes on the top-level app (not a nested scope) so the
+  // jwt decorator and requireAuth/requireRole are app-wide and testable.
+  // These plugin/route functions register synchronously (no await points),
+  // so the deferred registrations resolve at app.ready().
+  authPlugin(app);
+  app.get("/api/health", async () => ({ ok: true }));
+  authRoutes(app);
+  referenceRoutes(app);
+  classRoutes(app);
+  studentRoutes(app);
+  evaluationRoutes(app);
 
   return app;
 }
