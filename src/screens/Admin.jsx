@@ -20,7 +20,7 @@ export function ScreenAdmin() {
   const [sec, setSec] = useState("matieres");
   return (
     <div className="screen">
-      <SectionTitle sub="Configuration de l'établissement, des classes, du référentiel et des accès.">Administration</SectionTitle>
+      <SectionTitle sub="Configuration de mes classes, de ma matière et des accès.">Administration</SectionTitle>
       <div style={{ display: "grid", gridTemplateColumns: "248px minmax(0,1fr)", gap: "var(--gap)", alignItems: "start" }} className="admin-grid">
         {/* Sous-navigation */}
         <nav className="admin-subnav" style={{ display: "flex", flexDirection: "column", gap: 3, position: "sticky", top: 0 }}>
@@ -53,7 +53,7 @@ export function ScreenAdmin() {
 
 /* ============ Matières (éditable, tiroir) ============ */
 function AdminMatieres() {
-  const canWrite = useAuth().user?.role === "direction";
+  const canWrite = useAuth().user?.isAdmin;
   const [subs, setSubs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -123,7 +123,7 @@ function AdminMatieres() {
         </div>
         {canWrite
           ? <Btn kind="primary" size="sm" icon="plus" onClick={() => openEdit(null)}>Ajouter</Btn>
-          : <span style={{ fontSize: 12, color: "var(--ink-soft)", fontStyle: "italic" }}>Réservé à la direction</span>}
+          : <span style={{ fontSize: 12, color: "var(--ink-soft)", fontStyle: "italic" }}>Réservé aux administrateurs</span>}
       </div>
       {error && <div style={{ padding: "8px 18px", color: "oklch(0.52 0.16 25)", fontSize: 13 }}>{error}</div>}
       <div style={{ display: "grid", gridTemplateColumns: "1fr 70px 1fr 96px 80px", padding: "0 18px 8px", fontSize: 11.5, fontWeight: 700, color: "var(--ink-soft)", textTransform: "uppercase", letterSpacing: 0.4 }}>

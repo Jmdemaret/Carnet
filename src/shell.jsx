@@ -12,7 +12,6 @@ const NAV = [
 const NAV2 = [
   { id: "analyse",  label: "Analyse",      icon: "chart" },
   { id: "programme",label: "Programme",    icon: "book" },
-  { id: "parents",  label: "Parents",      icon: "message" },
   { id: "admin",    label: "Administration", icon: "settings" },
 ];
 

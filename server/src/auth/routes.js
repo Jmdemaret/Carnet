@@ -12,7 +12,7 @@ export async function authRoutes(app) {
     const ok = await bcrypt.compare(password, user.passwordHash);
     if (!ok) return reply.code(401).send({ error: "Identifiants invalides" });
 
-    const payload = { id: user.id, role: user.role, scope: user.scope, nom: user.nom, email: user.email };
+    const payload = { id: user.id, role: user.role, scope: user.scope, nom: user.nom, email: user.email, isAdmin: user.isAdmin };
     const token = app.jwt.sign(payload, { expiresIn: "12h" });
     return { token, user: payload };
   });

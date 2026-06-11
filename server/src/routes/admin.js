@@ -13,7 +13,7 @@ export async function adminRoutes(app) {
     return prisma.subject.findMany({ orderBy: { id: "asc" } });
   });
 
-  app.post("/api/admin/subjects", { preHandler: app.requireRole("direction") }, async (request, reply) => {
+  app.post("/api/admin/subjects", { preHandler: app.requireAdmin }, async (request, reply) => {
     const { nom, abbr, hue, pondForm, pondCert } = request.body || {};
     if (!nom || typeof nom !== "string" || nom.trim() === "") {
       return reply.code(400).send({ error: "nom est requis et non vide" });
@@ -36,7 +36,7 @@ export async function adminRoutes(app) {
     return reply.code(201).send(subject);
   });
 
-  app.put("/api/admin/subjects/:id", { preHandler: app.requireRole("direction") }, async (request, reply) => {
+  app.put("/api/admin/subjects/:id", { preHandler: app.requireAdmin }, async (request, reply) => {
     const id = Number(request.params.id);
     if (!Number.isInteger(id)) return reply.code(400).send({ error: "ID invalide" });
 
@@ -108,7 +108,7 @@ export async function adminRoutes(app) {
     }));
   });
 
-  app.post("/api/admin/classes", { preHandler: app.requireRole("direction") }, async (request, reply) => {
+  app.post("/api/admin/classes", { preHandler: app.requireAdmin }, async (request, reply) => {
     const { nom, niveau, titulaireId, anneeScolaire } = request.body || {};
     if (!nom || typeof nom !== "string" || nom.trim() === "") {
       return reply.code(400).send({ error: "nom est requis" });
@@ -132,7 +132,7 @@ export async function adminRoutes(app) {
     return reply.code(201).send(klass);
   });
 
-  app.put("/api/admin/classes/:id", { preHandler: app.requireRole("direction") }, async (request, reply) => {
+  app.put("/api/admin/classes/:id", { preHandler: app.requireAdmin }, async (request, reply) => {
     const id = Number(request.params.id);
     if (!Number.isInteger(id)) return reply.code(400).send({ error: "ID invalide" });
 
@@ -175,7 +175,7 @@ export async function adminRoutes(app) {
     return prisma.competency.findMany({ where, orderBy: [{ subjectId: "asc" }, { id: "asc" }] });
   });
 
-  app.post("/api/admin/competencies", { preHandler: app.requireRole("direction") }, async (request, reply) => {
+  app.post("/api/admin/competencies", { preHandler: app.requireAdmin }, async (request, reply) => {
     const { subjectId, theme, comp } = request.body || {};
     const sid = Number(subjectId);
     if (!Number.isInteger(sid)) return reply.code(400).send({ error: "subjectId invalide" });
@@ -191,7 +191,7 @@ export async function adminRoutes(app) {
     return reply.code(201).send(created);
   });
 
-  app.put("/api/admin/competencies/:id", { preHandler: app.requireRole("direction") }, async (request, reply) => {
+  app.put("/api/admin/competencies/:id", { preHandler: app.requireAdmin }, async (request, reply) => {
     const id = Number(request.params.id);
     if (!Number.isInteger(id)) return reply.code(400).send({ error: "ID invalide" });
 
@@ -204,7 +204,7 @@ export async function adminRoutes(app) {
     return updated;
   });
 
-  app.delete("/api/admin/competencies/:id", { preHandler: app.requireRole("direction") }, async (request, reply) => {
+  app.delete("/api/admin/competencies/:id", { preHandler: app.requireAdmin }, async (request, reply) => {
     const id = Number(request.params.id);
     if (!Number.isInteger(id)) return reply.code(400).send({ error: "ID invalide" });
     await prisma.competency.delete({ where: { id } });
@@ -219,7 +219,7 @@ export async function adminRoutes(app) {
     return prisma.behaviorMotif.findMany({ orderBy: [{ category: "asc" }, { id: "asc" }] });
   });
 
-  app.post("/api/admin/motifs", { preHandler: app.requireRole("direction") }, async (request, reply) => {
+  app.post("/api/admin/motifs", { preHandler: app.requireAdmin }, async (request, reply) => {
     const { category, label } = request.body || {};
     if (!VALID_CATEGORIES.includes(category)) {
       return reply.code(400).send({ error: `category doit être parmi: ${VALID_CATEGORIES.join(", ")}` });
@@ -231,7 +231,7 @@ export async function adminRoutes(app) {
     return reply.code(201).send(created);
   });
 
-  app.put("/api/admin/motifs/:id", { preHandler: app.requireRole("direction") }, async (request, reply) => {
+  app.put("/api/admin/motifs/:id", { preHandler: app.requireAdmin }, async (request, reply) => {
     const id = Number(request.params.id);
     if (!Number.isInteger(id)) return reply.code(400).send({ error: "ID invalide" });
 
@@ -249,7 +249,7 @@ export async function adminRoutes(app) {
     return updated;
   });
 
-  app.delete("/api/admin/motifs/:id", { preHandler: app.requireRole("direction") }, async (request, reply) => {
+  app.delete("/api/admin/motifs/:id", { preHandler: app.requireAdmin }, async (request, reply) => {
     const id = Number(request.params.id);
     if (!Number.isInteger(id)) return reply.code(400).send({ error: "ID invalide" });
     await prisma.behaviorMotif.delete({ where: { id } });
@@ -264,7 +264,7 @@ export async function adminRoutes(app) {
     return prisma.style.findMany({ orderBy: { id: "asc" } });
   });
 
-  app.post("/api/admin/styles", { preHandler: app.requireRole("direction") }, async (request, reply) => {
+  app.post("/api/admin/styles", { preHandler: app.requireAdmin }, async (request, reply) => {
     const { label } = request.body || {};
     if (!label || typeof label !== "string" || label.trim() === "") {
       return reply.code(400).send({ error: "label est requis" });
@@ -273,7 +273,7 @@ export async function adminRoutes(app) {
     return reply.code(201).send(created);
   });
 
-  app.delete("/api/admin/styles/:id", { preHandler: app.requireRole("direction") }, async (request, reply) => {
+  app.delete("/api/admin/styles/:id", { preHandler: app.requireAdmin }, async (request, reply) => {
     const id = Number(request.params.id);
     if (!Number.isInteger(id)) return reply.code(400).send({ error: "ID invalide" });
     await prisma.style.delete({ where: { id } });
@@ -289,6 +289,28 @@ export async function adminRoutes(app) {
   });
 
   // ──────────────────────────────────────────────
+  // ROLES
+  // ──────────────────────────────────────────────
+
+  app.get("/api/admin/roles", { preHandler: app.requireAuth }, async () => {
+    return prisma.role.findMany({ orderBy: { key: "asc" } });
+  });
+
+  app.put("/api/admin/roles/:key", { preHandler: app.requireAdmin }, async (request, reply) => {
+    const { key } = request.params;
+    const body = request.body || {};
+
+    const existing = await prisma.role.findUnique({ where: { key } });
+    if (!existing) return reply.code(404).send({ error: "Rôle introuvable" });
+
+    const data = {};
+    if (body.active !== undefined) data.active = Boolean(body.active);
+
+    const updated = await prisma.role.update({ where: { key }, data });
+    return updated;
+  });
+
+  // ──────────────────────────────────────────────
   // USERS
   // ──────────────────────────────────────────────
 
@@ -297,7 +319,7 @@ export async function adminRoutes(app) {
     return users.map(({ passwordHash: _omit, ...u }) => u);
   });
 
-  app.post("/api/admin/users", { preHandler: app.requireRole("direction") }, async (request, reply) => {
+  app.post("/api/admin/users", { preHandler: app.requireAdmin }, async (request, reply) => {
     const { nom, email, role, scope } = request.body || {};
     if (!nom || typeof nom !== "string" || nom.trim() === "") {
       return reply.code(400).send({ error: "nom est requis" });
@@ -326,7 +348,7 @@ export async function adminRoutes(app) {
     return reply.code(201).send(safe);
   });
 
-  app.put("/api/admin/users/:id", { preHandler: app.requireRole("direction") }, async (request, reply) => {
+  app.put("/api/admin/users/:id", { preHandler: app.requireAdmin }, async (request, reply) => {
     const id = Number(request.params.id);
     if (!Number.isInteger(id)) return reply.code(400).send({ error: "ID invalide" });
 
@@ -341,6 +363,7 @@ export async function adminRoutes(app) {
     }
     if (body.scope !== undefined) data.scope = body.scope;
     if (body.actif !== undefined) data.actif = Boolean(body.actif);
+    if (body.isAdmin !== undefined) data.isAdmin = Boolean(body.isAdmin);
 
     // Explicitly disallow email/password changes here
     // (ignored silently if sent)
@@ -348,5 +371,134 @@ export async function adminRoutes(app) {
     const user = await prisma.user.update({ where: { id }, data });
     const { passwordHash: _omit, ...safe } = user;
     return safe;
+  });
+
+  // ──────────────────────────────────────────────
+  // STUDENT CRUD (teacher manages class roster)
+  // ──────────────────────────────────────────────
+
+  app.post("/api/admin/classes/:id/students", { preHandler: app.requireAdmin }, async (request, reply) => {
+    const klassId = Number(request.params.id);
+    if (!Number.isInteger(klassId)) return reply.code(400).send({ error: "ID invalide" });
+
+    const klass = await prisma.klass.findUnique({ where: { id: klassId } });
+    if (!klass) return reply.code(404).send({ error: "Classe introuvable" });
+
+    const { prenom, nom, style, comp, part } = request.body || {};
+    if (!prenom || typeof prenom !== "string" || prenom.trim() === "") {
+      return reply.code(400).send({ error: "prenom est requis" });
+    }
+    if (!nom || typeof nom !== "string" || nom.trim() === "") {
+      return reply.code(400).send({ error: "nom est requis" });
+    }
+
+    const student = await prisma.student.create({
+      data: {
+        prenom: prenom.trim(),
+        nom: nom.trim(),
+        klassId,
+        style: style ?? "",
+        comp: comp != null ? Number(comp) : 0,
+        part: part != null ? Number(part) : 0,
+        focus: false,
+        risk: false,
+      },
+    });
+    return reply.code(201).send(student);
+  });
+
+  app.post("/api/admin/classes/:id/students/bulk", { preHandler: app.requireAdmin }, async (request, reply) => {
+    const klassId = Number(request.params.id);
+    if (!Number.isInteger(klassId)) return reply.code(400).send({ error: "ID invalide" });
+
+    const klass = await prisma.klass.findUnique({ where: { id: klassId } });
+    if (!klass) return reply.code(404).send({ error: "Classe introuvable" });
+
+    const { text } = request.body || {};
+    if (!text || typeof text !== "string") {
+      return reply.code(400).send({ error: "text est requis" });
+    }
+
+    const lines = text.split("\n");
+    const toCreate = [];
+    let skipped = 0;
+
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      if (!line) {
+        skipped++;
+        continue;
+      }
+
+      let prenom, nom;
+      if (line.includes(",")) {
+        // "Nom, Prénom" format
+        const commaIdx = line.indexOf(",");
+        nom = line.slice(0, commaIdx).trim();
+        prenom = line.slice(commaIdx + 1).trim();
+      } else {
+        // "Prénom Nom..." format — first token = prénom, rest = nom
+        const parts = line.split(/\s+/);
+        if (parts.length < 2) {
+          skipped++;
+          continue;
+        }
+        prenom = parts[0].trim();
+        nom = parts.slice(1).join(" ").trim();
+      }
+
+      if (!prenom || !nom) {
+        skipped++;
+        continue;
+      }
+
+      toCreate.push({ prenom, nom, klassId, style: "", comp: 0, part: 0, focus: false, risk: false });
+    }
+
+    const created = await prisma.$transaction(
+      toCreate.map((data) => prisma.student.create({ data }))
+    );
+
+    return reply.code(201).send({ created, skipped });
+  });
+
+  app.put("/api/admin/students/:id", { preHandler: app.requireAdmin }, async (request, reply) => {
+    const id = Number(request.params.id);
+    if (!Number.isInteger(id)) return reply.code(400).send({ error: "ID invalide" });
+
+    const body = request.body || {};
+    const data = {};
+
+    if (body.prenom !== undefined) {
+      if (typeof body.prenom !== "string" || body.prenom.trim() === "") {
+        return reply.code(400).send({ error: "prenom ne peut pas être vide" });
+      }
+      data.prenom = body.prenom.trim();
+    }
+    if (body.nom !== undefined) {
+      if (typeof body.nom !== "string" || body.nom.trim() === "") {
+        return reply.code(400).send({ error: "nom ne peut pas être vide" });
+      }
+      data.nom = body.nom.trim();
+    }
+    if (body.style !== undefined) data.style = body.style;
+
+    const student = await prisma.student.update({ where: { id }, data });
+    return student;
+  });
+
+  app.delete("/api/admin/students/:id", { preHandler: app.requireAdmin }, async (request, reply) => {
+    const id = Number(request.params.id);
+    if (!Number.isInteger(id)) return reply.code(400).send({ error: "ID invalide" });
+
+    await prisma.$transaction([
+      prisma.grade.deleteMany({ where: { studentId: id } }),
+      prisma.behaviorEntry.deleteMany({ where: { studentId: id } }),
+      prisma.studentTrouble.deleteMany({ where: { studentId: id } }),
+      prisma.parentMessage.deleteMany({ where: { studentId: id } }),
+      prisma.student.delete({ where: { id } }),
+    ]);
+
+    return { deleted: id };
   });
 }

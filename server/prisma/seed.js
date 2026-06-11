@@ -115,6 +115,15 @@ function clampNote(x) {
   return Math.max(0, Math.min(10, Math.round(x * 2) / 2));
 }
 
+const ROLES_CATALOG = [
+  { key: "direction", label: "Direction", active: true },
+  { key: "titulaire", label: "Titulaire", active: true },
+  { key: "enseignant", label: "Enseignant", active: true },
+  { key: "educateur", label: "Éducateur", active: true },
+];
+
+const ADMIN_USERS = new Set(["Luis Garcia", "Camille Lambert"]);
+
 async function main() {
   // Vider (ordre inverse des dépendances)
   await prisma.evaluationCompetency.deleteMany();
@@ -134,6 +143,7 @@ async function main() {
   await prisma.subject.deleteMany();
   await prisma.period.deleteMany();
   await prisma.user.deleteMany();
+  await prisma.role.deleteMany();
 
   // Périodes
   const p1 = await prisma.period.create({ data: { code: "P1", label: "Période 1", debut: new Date("2025-09-01"), fin: new Date("2025-11-30"), courante: false, anneeScolaire: "2025-2026" } });
@@ -154,12 +164,17 @@ async function main() {
     for (const label of labels) await prisma.behaviorMotif.create({ data: { category, label } });
   }
 
+  // Rôles
+  for (const r of ROLES_CATALOG) {
+    await prisma.role.create({ data: r });
+  }
+
   // Utilisateurs
   const hash = await bcrypt.hash(DEV_PASSWORD, 10);
   const users = {};
   for (const st of STAFF) {
     const email = st.nom.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\s+/g, ".") + "@carnet.be";
-    const row = await prisma.user.create({ data: { nom: st.nom, email, passwordHash: hash, role: ROLE_OF[st.role], scope: st.scope, actif: st.nom !== "Karim Haddad" } });
+    const row = await prisma.user.create({ data: { nom: st.nom, email, passwordHash: hash, role: ROLE_OF[st.role], scope: st.scope, actif: st.nom !== "Karim Haddad", isAdmin: ADMIN_USERS.has(st.nom) } });
     users[st.nom] = row;
   }
 
