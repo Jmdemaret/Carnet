@@ -492,8 +492,27 @@ export async function adminRoutes(app) {
     }
     if (body.style !== undefined) data.style = body.style;
 
+    const existing = await prisma.student.findUnique({ where: { id } });
+    if (!existing) return reply.code(404).send({ error: "Élève introuvable" });
+
+    // Aménagements : remplace l'ensemble des troubles de l'élève si `troubles` est fourni.
+    if (body.troubles !== undefined) {
+      if (!Array.isArray(body.troubles)) {
+        return reply.code(400).send({ error: "troubles doit être un tableau de codes" });
+      }
+      const codes = [...new Set(body.troubles.map(String))];
+      const known = await prisma.trouble.findMany({ where: { code: { in: codes } }, select: { code: true } });
+      const knownCodes = new Set(known.map((t) => t.code));
+      const valid = codes.filter((c) => knownCodes.has(c));
+      await prisma.$transaction([
+        prisma.studentTrouble.deleteMany({ where: { studentId: id } }),
+        ...valid.map((code) => prisma.studentTrouble.create({ data: { studentId: id, troubleCode: code } })),
+      ]);
+    }
+
     const student = await prisma.student.update({ where: { id }, data });
-    return student;
+    const troubles = await prisma.studentTrouble.findMany({ where: { studentId: id }, include: { trouble: true } });
+    return { ...student, amenagements: troubles.map((t) => ({ code: t.trouble.code, label: t.trouble.label })) };
   });
 
   app.delete("/api/admin/students/:id", { preHandler: app.requireAdmin }, async (request, reply) => {

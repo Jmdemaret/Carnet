@@ -10,6 +10,7 @@ import { analyseRoutes } from "./routes/analyse.js";
 import { aiRoutes } from "./routes/ai.js";
 import { scheduleRoutes } from "./routes/schedule.js";
 import { journalRoutes } from "./routes/journal.js";
+import { behaviorRoutes } from "./routes/behavior.js";
 
 export function buildApp(opts = {}) {
   const app = Fastify({ logger: opts.logger ?? false });
@@ -30,6 +31,7 @@ export function buildApp(opts = {}) {
   aiRoutes(app);
   scheduleRoutes(app);
   journalRoutes(app);
+  behaviorRoutes(app);
 
   return app;
 }

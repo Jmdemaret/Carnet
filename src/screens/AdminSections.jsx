@@ -133,6 +133,10 @@ function RosterDrawer({ klass, onClose }) {
   const [bulkText, setBulkText] = useState("");
   const [bulkMsg, setBulkMsg] = useState(null);
   const [importing, setImporting] = useState(false);
+  const [troublesCat, setTroublesCat] = useState([]);
+  const [stylesCat, setStylesCat] = useState([]);
+  const [editingId, setEditingId] = useState(null);
+  const [savingStudent, setSavingStudent] = useState(false);
 
   function loadStudents() {
     setLoading(true);
@@ -143,6 +147,22 @@ function RosterDrawer({ klass, onClose }) {
   }
 
   useEffect(() => { loadStudents(); }, [klass.id]);
+  useEffect(() => {
+    Promise.all([api("/admin/troubles"), api("/admin/styles")])
+      .then(([t, s]) => { setTroublesCat(t); setStylesCat(s); })
+      .catch(() => {});
+  }, []);
+
+  async function putStudent(id, body) {
+    setSavingStudent(true); setError(null);
+    try { await api(`/admin/students/${id}`, { method: "PUT", body: JSON.stringify(body) }); await loadStudents(); }
+    catch (e) { setError(e.message); } finally { setSavingStudent(false); }
+  }
+  function toggleStudentTrouble(s, code) {
+    const next = new Set(s.amenagements || []);
+    if (next.has(code)) next.delete(code); else next.add(code);
+    putStudent(s.id, { troubles: [...next] });
+  }
 
   async function addStudent() {
     if (!addPrenom.trim() || !addNom.trim()) return;
@@ -209,12 +229,48 @@ function RosterDrawer({ klass, onClose }) {
           <p style={{ fontSize: 13.5, color: "var(--ink-soft)", margin: 0 }}>Aucun élève dans cette classe.</p>
         )}
         {students.map((s) => (
-          <div key={s.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: "1px solid var(--border)" }}>
-            <span style={{ flex: 1, fontSize: 14, fontWeight: 600, color: "var(--ink)" }}>{s.prenom} {s.nom}</span>
-            {s.style && <span style={{ fontSize: 11.5, color: "var(--ink-soft)", fontStyle: "italic" }}>{s.style}</span>}
-            <button onClick={() => deleteStudent(s)} className="btn" style={{ ...iconBtn, color: "oklch(0.52 0.16 25)" }}>
-              <Icon name="trash" size={14} />
-            </button>
+          <div key={s.id} style={{ borderBottom: "1px solid var(--border)" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0" }}>
+              <span style={{ flex: 1, fontSize: 14, fontWeight: 600, color: "var(--ink)" }}>{s.prenom} {s.nom}</span>
+              {(s.amenagements || []).length > 0 && <span style={{ fontSize: 11, fontWeight: 700, color: "oklch(0.42 0.13 300)", background: "oklch(0.95 0.04 300)", padding: "2px 7px", borderRadius: 999 }}>{(s.amenagements || []).length} aménag.</span>}
+              {s.style && <span style={{ fontSize: 11.5, color: "var(--ink-soft)", fontStyle: "italic" }}>{s.style}</span>}
+              <button onClick={() => setEditingId(editingId === s.id ? null : s.id)} className="btn" style={iconBtn} title="Profil & aménagements">
+                <Icon name="edit" size={14} />
+              </button>
+              <button onClick={() => deleteStudent(s)} className="btn" style={{ ...iconBtn, color: "oklch(0.52 0.16 25)" }}>
+                <Icon name="trash" size={14} />
+              </button>
+            </div>
+            {editingId === s.id && (
+              <div style={{ padding: "2px 0 14px 2px", display: "flex", flexDirection: "column", gap: 11 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <span style={{ fontSize: 12.5, fontWeight: 700, color: "var(--ink-soft)", width: 64 }}>Profil</span>
+                  <select value={s.style || ""} disabled={savingStudent} onChange={(e) => putStudent(s.id, { style: e.target.value })}
+                    style={{ fontFamily: "var(--font-ui)", fontSize: 13.5, padding: "6px 10px", borderRadius: 8, border: "1px solid var(--border)", background: "var(--surface)", color: "var(--ink)" }}>
+                    <option value="">— Non défini —</option>
+                    {stylesCat.map((st) => <option key={st.id} value={st.label}>{st.label}</option>)}
+                    {s.style && !stylesCat.some((st) => st.label === s.style) && <option value={s.style}>{s.style}</option>}
+                  </select>
+                </div>
+                <div>
+                  <div style={{ fontSize: 12.5, fontWeight: 700, color: "var(--ink-soft)", marginBottom: 6 }}>Aménagements (cliquez pour activer)</div>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                    {troublesCat.map((t) => {
+                      const on = (s.amenagements || []).includes(t.code);
+                      return (
+                        <button key={t.code} onClick={() => toggleStudentTrouble(s, t.code)} disabled={savingStudent}
+                          style={{ fontSize: 12, fontWeight: 600, padding: "5px 10px", borderRadius: 999, cursor: "pointer", fontFamily: "var(--font-ui)",
+                            border: on ? "1px solid oklch(0.7 0.1 300)" : "1px solid var(--border)",
+                            background: on ? "oklch(0.95 0.04 300)" : "var(--surface)", color: on ? "oklch(0.4 0.13 300)" : "var(--ink-soft)" }}>
+                          {on ? "✓ " : ""}{t.label}
+                        </button>
+                      );
+                    })}
+                    {troublesCat.length === 0 && <span style={{ fontSize: 12.5, color: "var(--ink-soft)" }}>Chargement…</span>}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         ))}
       </div>
