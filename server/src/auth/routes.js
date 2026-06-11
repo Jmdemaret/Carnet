@@ -17,7 +17,11 @@ export async function authRoutes(app) {
     return { token, user: payload };
   });
 
-  app.get("/api/auth/me", { preHandler: (req, reply) => app.requireAuth(req, reply) }, async (request) => {
-    return request.user;
+  app.get("/api/auth/me", { preHandler: (req, reply) => app.requireAuth(req, reply) }, async (request, reply) => {
+    // Recharge l'utilisateur EN BASE (et non depuis le jeton) pour refléter le
+    // droit admin / rôle courant — un jeton ancien reste ainsi utilisable.
+    const u = await prisma.user.findUnique({ where: { id: request.user.id } });
+    if (!u || !u.actif) return reply.code(401).send({ error: "Compte introuvable ou inactif" });
+    return { id: u.id, role: u.role, scope: u.scope, nom: u.nom, email: u.email, isAdmin: u.isAdmin };
   });
 }

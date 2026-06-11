@@ -86,11 +86,14 @@ describe("lot1 — requireAdmin guard", () => {
     await app.inject({ method: "DELETE", url: `/api/admin/students/${studentId}`, headers: auth(camilleToken) });
   });
 
-  it("token forgé avec isAdmin:false → 403", async () => {
+  it("jeton de non-admin avec isAdmin:true forgé → 403 (la base fait foi, pas le jeton)", async () => {
+    // Marc Denis n'est pas admin en base : forger isAdmin:true ne doit rien donner.
+    const users = (await app.inject({ method: "GET", url: "/api/admin/users", headers: auth(camilleToken) })).json();
+    const marc = users.find((u) => u.email === "marc.denis@carnet.be");
     const forgedToken = app.jwt.sign({
-      id: 1,
-      role: "enseignant",
-      isAdmin: false,
+      id: marc.id,
+      role: "titulaire",
+      isAdmin: true,
       scope: "x",
       nom: "X",
       email: "x@x",
@@ -102,6 +105,17 @@ describe("lot1 — requireAdmin guard", () => {
       payload: { prenom: "Fake", nom: "User" },
     });
     expect(res.statusCode).toBe(403);
+  });
+
+  it("jeton pour un id inexistant → 401", async () => {
+    const forgedToken = app.jwt.sign({ id: 999999, role: "titulaire", isAdmin: true, scope: "x", nom: "X", email: "x@x" });
+    const res = await app.inject({
+      method: "POST",
+      url: `/api/admin/classes/${klassId}/students`,
+      headers: auth(forgedToken),
+      payload: { prenom: "Fake", nom: "User" },
+    });
+    expect(res.statusCode).toBe(401);
   });
 
   it("sans token → 401", async () => {
