@@ -105,7 +105,7 @@ export default function App() {
           {route === "dashboard" && <ScreenDashboard period={period} klassId={klass?.id} onOpenEleve={openEleve} />}
           {route === "eleves" && <ScreenEleves klassId={klass?.id} onOpenEleve={openEleve} />}
           {route === "eleve" && <ScreenEleve studentId={eleve?.id} period={period} />}
-          {route === "evals" && <ScreenEvaluations period={period} />}
+          {route === "evals" && <ScreenEvaluations period={period} klassId={klass?.id} />}
           {route === "injection" && <ScreenInjection />}
           {route === "analyse" && <ScreenAnalyse period={period} onOpenEleve={openEleve} />}
           {route === "programme" && <ScreenProgramme period={period} />}
