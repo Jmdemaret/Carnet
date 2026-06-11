@@ -71,8 +71,8 @@ function AdminMatieres() {
   function openEdit(sub) {
     setEdit({ id: sub ? sub.id : "new" });
     setDraft(sub
-      ? { ...sub, pondForm: sub.pondForm, pondCert: sub.pondCert }
-      : { nom: "", abbr: "", hue: 200, pondForm: 40, pondCert: 60 });
+      ? { ...sub, pondForm: sub.pondForm, pondCert: sub.pondCert, certOnly: !!sub.certOnly }
+      : { nom: "", abbr: "", hue: 200, pondForm: 40, pondCert: 60, certOnly: false });
   }
 
   async function save() {
@@ -83,13 +83,13 @@ function AdminMatieres() {
       if (edit.id === "new") {
         const created = await api("/admin/subjects", {
           method: "POST",
-          body: JSON.stringify({ nom: draft.nom, abbr: draft.abbr, hue: draft.hue, pondForm: draft.pondForm, pondCert: draft.pondCert }),
+          body: JSON.stringify({ nom: draft.nom, abbr: draft.abbr, hue: draft.hue, pondForm: draft.pondForm, pondCert: draft.pondCert, certOnly: !!draft.certOnly }),
         });
         setSubs((cur) => [...cur, created]);
       } else {
         const updated = await api(`/admin/subjects/${draft.id}`, {
           method: "PUT",
-          body: JSON.stringify({ nom: draft.nom, abbr: draft.abbr, hue: draft.hue, pondForm: draft.pondForm, pondCert: draft.pondCert }),
+          body: JSON.stringify({ nom: draft.nom, abbr: draft.abbr, hue: draft.hue, pondForm: draft.pondForm, pondCert: draft.pondCert, certOnly: !!draft.certOnly }),
         });
         setSubs((cur) => cur.map((s) => s.id === updated.id ? updated : s));
       }
@@ -132,7 +132,8 @@ function AdminMatieres() {
       {loading && <p style={{ padding: "18px", margin: 0, color: "var(--ink-soft)", fontSize: 13.5 }}>Chargement…</p>}
       {subs.map((s) => (
         <div key={s.id} style={{ display: "grid", gridTemplateColumns: "1fr 70px 1fr 96px 80px", alignItems: "center", padding: "11px 18px", borderTop: "1px solid var(--border)", opacity: s.active ? 1 : 0.5 }}>
-          <span style={{ display: "flex", alignItems: "center", gap: 11 }}><SubjectDot sub={s} size={13} /><span style={{ fontWeight: 600, fontSize: 14, color: "var(--ink)" }}>{s.nom}</span></span>
+          <span style={{ display: "flex", alignItems: "center", gap: 11 }}><SubjectDot sub={s} size={13} /><span style={{ fontWeight: 600, fontSize: 14, color: "var(--ink)" }}>{s.nom}</span>
+            {s.certOnly && <span style={{ fontSize: 10.5, fontWeight: 700, color: "oklch(0.45 0.13 285)", background: "oklch(0.95 0.04 285)", padding: "2px 6px", borderRadius: 6, whiteSpace: "nowrap" }}>Cert. seul</span>}</span>
           <span style={{ fontSize: 13, color: "var(--ink-soft)", fontFamily: "var(--font-num)" }}>{s.abbr}</span>
           <span style={{ display: "flex", alignItems: "center", gap: 8, paddingRight: 16 }}>
             <span style={{ fontSize: 11.5, color: "var(--ink-soft)", width: 60 }}>F {s.pondForm}%</span>
@@ -169,6 +170,15 @@ function AdminMatieres() {
               <div style={{ display: "flex", justifyContent: "space-between", marginTop: 8 }}>
                 <span style={{ fontSize: 12.5, fontWeight: 700, color: "oklch(0.48 0.1 200)" }}>Formatif {draft.pondForm}%</span>
                 <span style={{ fontSize: 12.5, fontWeight: 700, color: "oklch(0.45 0.13 285)" }}>Certificatif {draft.pondCert}%</span>
+              </div>
+            </FormField>
+            <FormField label="Moyenne sur le certificatif seulement"
+              hint="Si activé, seules les cotes certificatives comptent dans la moyenne. Les formatives restent affichées mais n'entrent pas dans la pondérée (la pondération ci-dessus est alors ignorée).">
+              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                <Switch on={!!draft.certOnly} onClick={() => setDraft({ ...draft, certOnly: !draft.certOnly })} />
+                <span style={{ fontSize: 13, color: "var(--ink-soft)" }}>
+                  {draft.certOnly ? "Certificatif seulement (formatif exclu)" : "Pondération formatif / certificatif"}
+                </span>
               </div>
             </FormField>
           </div>
