@@ -53,8 +53,9 @@ export async function classRoutes(app) {
     }));
   });
 
-  app.get("/api/classes/:id/students", { preHandler: app.requireAuth }, async (request) => {
+  app.get("/api/classes/:id/students", { preHandler: app.requireAuth }, async (request, reply) => {
     const klassId = Number(request.params.id);
+    if (!Number.isInteger(klassId)) return reply.code(400).send({ error: "ID invalide" });
     const periodCode = request.query.period || "P2";
     const students = await prisma.student.findMany({
       where: { klassId },

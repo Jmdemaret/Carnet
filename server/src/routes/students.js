@@ -11,6 +11,7 @@ async function loadStudent(studentId) {
 export async function studentRoutes(app) {
   app.get("/api/students/:id", { preHandler: app.requireAuth }, async (request, reply) => {
     const studentId = Number(request.params.id);
+    if (!Number.isInteger(studentId)) return reply.code(400).send({ error: "ID invalide" });
     const periodCode = request.query.period || "P2";
     const student = await loadStudent(studentId);
     if (!student) return reply.code(404).send({ error: "Élève introuvable" });
@@ -64,14 +65,18 @@ export async function studentRoutes(app) {
 
   app.get("/api/students/:id/bulletin", { preHandler: app.requireAuth }, async (request, reply) => {
     const studentId = Number(request.params.id);
+    if (!Number.isInteger(studentId)) return reply.code(400).send({ error: "ID invalide" });
     const periodCode = request.query.period || "P2";
     const student = await loadStudent(studentId);
     if (!student) return reply.code(404).send({ error: "Élève introuvable" });
 
     const { results, moy } = await studentSubjectResults(studentId, periodCode);
 
-    // Lacunes = compétences sans évaluation rattachée (toutes matières)
-    const competencies = await prisma.competency.findMany({ include: { evaluations: true } });
+    // Lacunes = compétences sans évaluation rattachée pour la classe et la période demandées
+    const period = await prisma.period.findUnique({ where: { code: periodCode } });
+    const competencies = await prisma.competency.findMany({
+      include: { evaluations: { where: { evaluation: { klassId: student.klassId, periodId: period?.id ?? -1 } } } },
+    });
     const lacunes = competencies.filter((c) => c.evaluations.length === 0).map((c) => ({ theme: c.theme }));
 
     return {

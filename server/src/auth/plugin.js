@@ -7,7 +7,7 @@ export async function authPlugin(app) {
     try {
       await request.jwtVerify();
     } catch {
-      reply.code(401).send({ error: "Non authentifié" });
+      return reply.code(401).send({ error: "Non authentifié" });
     }
   });
 
@@ -18,7 +18,7 @@ export async function authPlugin(app) {
       return reply.code(401).send({ error: "Non authentifié" });
     }
     if (!roles.includes(request.user.role)) {
-      reply.code(403).send({ error: "Accès refusé" });
+      return reply.code(403).send({ error: "Accès refusé" });
     }
   });
 }
