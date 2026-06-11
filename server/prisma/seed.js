@@ -127,7 +127,9 @@ const ADMIN_USERS = new Set(["Luis Garcia", "Camille Lambert"]);
 async function main() {
   // Vider (ordre inverse des dépendances)
   await prisma.evaluationCompetency.deleteMany();
+  await prisma.gradeSection.deleteMany();
   await prisma.grade.deleteMany();
+  await prisma.evaluationSection.deleteMany();
   await prisma.evaluationTheme.deleteMany();
   await prisma.evaluation.deleteMany();
   await prisma.competency.deleteMany();
@@ -248,6 +250,39 @@ async function main() {
         const subId = e.matiere ? subjects[e.matiere]?.id ?? null : null;
         await prisma.behaviorEntry.create({ data: { studentId: student.id, date: e.date, type: e.type, motif: e.motif, subjectId: subId, note: e.note } });
       }
+    }
+  }
+
+  // ── Sections pour la 1re éval Mathématiques P2 (demo lot 2) ──────────────
+  // Identifier la première éval MA de P2 (type "form", 1re dans l'ordre de création)
+  const mathSubject = subjects["Mathématiques"];
+  const p2Period = p2;
+  const firstMathP2Eval = await prisma.evaluation.findFirst({
+    where: { subjectId: mathSubject.id, klassId: klass.id, periodId: p2Period.id },
+    orderBy: { id: "asc" },
+  });
+  if (firstMathP2Eval) {
+    // Créer 2 sections dont la somme = bareme (10)
+    const sec1 = await prisma.evaluationSection.create({
+      data: { evaluationId: firstMathP2Eval.id, titre: "Connaissances", pointsMax: 6, ordre: 0 },
+    });
+    const sec2 = await prisma.evaluationSection.create({
+      data: { evaluationId: firstMathP2Eval.id, titre: "Application", pointsMax: 4, ordre: 1 },
+    });
+    // Pour chaque Grade existant sur cette éval, créer des GradeSection cohérentes (sum = note)
+    const existingGrades = await prisma.grade.findMany({ where: { evaluationId: firstMathP2Eval.id } });
+    for (const g of existingGrades) {
+      if (g.note == null) continue;
+      // Répartition 60/40, clampée à chaque pointsMax
+      const raw1 = Math.round((g.note * 0.6) * 2) / 2; // arrondi à 0.5
+      const p1clamped = Math.min(raw1, sec1.pointsMax);
+      const p2clamped = Math.min(g.note - p1clamped, sec2.pointsMax);
+      // Ajuster si la somme ne colle pas exactement (ex. note = 9.5)
+      const diff = g.note - (p1clamped + p2clamped);
+      const points1 = Math.min(p1clamped + diff, sec1.pointsMax);
+      const points2 = g.note - points1;
+      await prisma.gradeSection.create({ data: { gradeId: g.id, sectionId: sec1.id, points: points1 } });
+      await prisma.gradeSection.create({ data: { gradeId: g.id, sectionId: sec2.id, points: points2 } });
     }
   }
 
