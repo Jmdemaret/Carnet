@@ -68,8 +68,17 @@ contenu) développés séparément.
 - [x] **Lot 6 — IA sans tokens** (fait) : remarques par **gabarit déterministe
   sans tokens par défaut** (aucune clé requise) ; bascule **« Rédaction par IA »**
   optionnelle (Haiku via `ANTHROPIC_API_KEY`, dégrade en 503 propre si absente).
-- [ ] **Lot 5 — Journal / agenda / planning** (~3–5 j) : séances, calendrier,
-  ce qui a été vu, devoirs (module neuf).
+- [~] **Lot 5 — Journal / agenda** (en cours, ~3–5 j) : module neuf, **basé sur
+  un horaire hebdomadaire**. Spec : `docs/superpowers/specs/2026-06-11-lot5-journal-agenda-design.md`.
+  Découpé en 3 sous-lots :
+  - [x] **5.A — Horaire** (fait) : `ScheduleSlot` (jour 1–7, heure début/fin) +
+    CRUD (lecture auth / écriture admin) + écran **Journal** (sélecteur de classe,
+    grille Lun–Ven, éditeur de créneaux). 161 tests backend.
+  - [ ] **5.B — Journal / séances** : `Session` (occurrences calculées sur la
+    période) + liste à compléter + tiroir (titre / ce qui a été vu / devoirs /
+    échéance).
+  - [ ] **5.C — Agenda** : grille calendrier (mois) superposant séances + devoirs
+    + évaluations.
 - [ ] **Lot 7 — Intégration** avec les 2 modules de contenu (à définir).
 
 **Cœur utilisable (0→4 + 6)** ≈ 6,5–11,5 j. **+ Journal (5)** ≈ 3–5 j.
