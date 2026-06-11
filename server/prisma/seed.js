@@ -253,6 +253,37 @@ async function main() {
     }
   }
 
+  // ── Lot 3 demo : statuts absence pour Nora El Amrani (élève focus) ──────
+  // On cherche Nora (focus=true) et on modifie 1 note MA P2 + 1 note FR P2.
+  const nora = await prisma.student.findFirst({ where: { prenom: "Nora", nom: "El Amrani" } });
+  if (nora) {
+    // Première éval Mathématiques P2 → abs_just (note=null)
+    const mathP2Evals = await prisma.evaluation.findMany({
+      where: { subjectId: subjects["Mathématiques"].id, klassId: klass.id, periodId: p2.id },
+      orderBy: { id: "asc" },
+    });
+    if (mathP2Evals.length >= 2) {
+      // Use 2nd eval (index 1) so sections demo on 1st stays intact
+      const ev = mathP2Evals[1];
+      await prisma.grade.update({
+        where: { evaluationId_studentId: { evaluationId: ev.id, studentId: nora.id } },
+        data: { status: "abs_just", note: null },
+      });
+    }
+    // Deuxième éval Français P2 → abs_nonjust (note=null)
+    const frP2Evals = await prisma.evaluation.findMany({
+      where: { subjectId: subjects["Français"].id, klassId: klass.id, periodId: p2.id },
+      orderBy: { id: "asc" },
+    });
+    if (frP2Evals.length >= 1) {
+      const ev = frP2Evals[0];
+      await prisma.grade.update({
+        where: { evaluationId_studentId: { evaluationId: ev.id, studentId: nora.id } },
+        data: { status: "abs_nonjust", note: null },
+      });
+    }
+  }
+
   // ── Sections pour la 1re éval Mathématiques P2 (demo lot 2) ──────────────
   // Identifier la première éval MA de P2 (type "form", 1re dans l'ordre de création)
   const mathSubject = subjects["Mathématiques"];

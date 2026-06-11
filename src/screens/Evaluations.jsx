@@ -463,22 +463,73 @@ function ThemesIA({ sub, ev }) {
   );
 }
 
+/* ---------- Pill affichage absence ---------- */
+function AbsPill({ status }) {
+  if (status === "abs_just") {
+    return (
+      <span style={{
+        display: "inline-flex", alignItems: "center", justifyContent: "center",
+        padding: "4px 10px", borderRadius: 999, fontSize: 11.5, fontWeight: 700,
+        background: "oklch(0.93 0.01 240)", color: "oklch(0.46 0.06 240)",
+        border: "1px solid oklch(0.84 0.03 240)", whiteSpace: "nowrap",
+        title: "Absent justifié — non pris en compte dans la moyenne",
+      }}>AJ</span>
+    );
+  }
+  return (
+    <span style={{
+      display: "inline-flex", alignItems: "center", justifyContent: "center",
+      padding: "4px 10px", borderRadius: 999, fontSize: 11.5, fontWeight: 700,
+      background: "oklch(0.94 0.05 25)", color: "oklch(0.52 0.16 25)",
+      border: "1px solid oklch(0.86 0.08 25)", whiteSpace: "nowrap",
+      title: "Absent non justifié — compte comme 0",
+    }}>ANJ</span>
+  );
+}
+
+/* ---------- Sélecteur de statut compact ---------- */
+function StatusSelect({ value, onChange, disabled }) {
+  const selectStyle = {
+    fontSize: 11.5, fontWeight: 600, border: "1px solid var(--border)",
+    borderRadius: 7, padding: "4px 5px", background: disabled ? "var(--surface-2)" : "var(--surface)",
+    color: value === "abs_nonjust" ? "oklch(0.52 0.16 25)" : value === "abs_just" ? "oklch(0.46 0.06 240)" : "var(--ink-soft)",
+    fontFamily: "var(--font-ui)", cursor: disabled ? "default" : "pointer", outline: "none",
+    appearance: "none", WebkitAppearance: "none", paddingRight: 18,
+    backgroundImage: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%23888'/%3E%3C/svg%3E\")",
+    backgroundRepeat: "no-repeat", backgroundPosition: "right 4px center",
+  };
+  return (
+    <select value={value} onChange={(e) => onChange(e.target.value)} disabled={disabled} style={selectStyle}>
+      <option value="note">Noté</option>
+      <option value="abs_just">Abs. justifié</option>
+      <option value="abs_nonjust">Abs. non justifié</option>
+    </select>
+  );
+}
+
 /* ---------- Grille d'encodage des cotes (lit/écrit l'API) ---------- */
 function GradeGrid({ ev, canWrite }) {
   const [grid, setGrid] = useState(null);          // {students, sections, moyenne, bareme}
   const [notes, setNotes] = useState({});          // studentId -> number|null  (flat)
   const [secPts, setSecPts] = useState({});        // studentId -> {sectionId -> number|null}  (sections)
+  const [statuses, setStatuses] = useState({});    // studentId -> "note"|"abs_just"|"abs_nonjust"
   const [baseline, setBaseline] = useState(null);  // JSON snapshot for dirty-check
   const [moyenne, setMoyenne] = useState(null);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState(null);
 
+  function buildBaseline(hasSections, sp, m, st) {
+    return JSON.stringify({ grades: hasSections ? sp : m, statuses: st });
+  }
+
   useEffect(() => {
     let alive = true;
     api(`/evaluations/${ev.id}/grades`).then((data) => {
       if (!alive) return;
       const hasSections = data.sections && data.sections.length > 0;
+      const st = {};
+      data.students.forEach((s) => { st[s.studentId] = s.status || "note"; });
       if (hasSections) {
         const sp = {};
         data.students.forEach((s) => {
@@ -488,13 +539,15 @@ function GradeGrid({ ev, canWrite }) {
           });
         });
         setSecPts(sp);
-        setBaseline(JSON.stringify(sp));
+        setStatuses(st);
+        setBaseline(buildBaseline(true, sp, {}, st));
         setNotes({});
       } else {
         const m = {};
         data.students.forEach((s) => { m[s.studentId] = s.note; });
         setNotes(m);
-        setBaseline(JSON.stringify(m));
+        setStatuses(st);
+        setBaseline(buildBaseline(false, {}, m, st));
         setSecPts({});
       }
       setGrid(data);
@@ -509,8 +562,8 @@ function GradeGrid({ ev, canWrite }) {
 
   const hasSections = grid.sections && grid.sections.length > 0;
 
-  // Dirty check
-  const currentSnap = hasSections ? JSON.stringify(secPts) : JSON.stringify(notes);
+  // Dirty check (notes/sections + statuses)
+  const currentSnap = buildBaseline(hasSections, secPts, notes, statuses);
   const dirty = currentSnap !== baseline;
 
   // Stats affichées
@@ -520,18 +573,32 @@ function GradeGrid({ ev, canWrite }) {
   if (hasSections) {
     const bareme = ev.bareme || grid.bareme || 1;
     const totals = rows.map((s) => {
+      const st = statuses[s.studentId] || "note";
+      // abs_nonjust counts as 0 (graded)
+      if (st === "abs_nonjust") { done++; return 0; }
+      if (st === "abs_just") return null; // not counted
       const pts = secPts[s.studentId] || {};
       const allNull = grid.sections.every((sec) => pts[sec.id] == null);
       if (allNull) return null;
+      done++;
       return grid.sections.reduce((acc, sec) => acc + (Number(pts[sec.id]) || 0), 0);
     });
     const vals = totals.filter((v) => v != null);
-    done = vals.length;
     if (vals.length) localMoy = round1((vals.reduce((a, b) => a + b, 0) / vals.length / bareme) * 10);
   } else {
-    const vals = rows.map((s) => notes[s.studentId]).filter((v) => v != null);
-    done = vals.length;
-    if (vals.length) localMoy = round1((vals.reduce((a, b) => a + b, 0) / vals.length / ev.bareme) * 10);
+    rows.forEach((s) => {
+      const st = statuses[s.studentId] || "note";
+      if (st === "abs_nonjust") { done++; return; }
+      if (st === "abs_just") return;
+      if (notes[s.studentId] != null) done++;
+    });
+    const noteVals = rows.flatMap((s) => {
+      const st = statuses[s.studentId] || "note";
+      if (st === "abs_nonjust") return [0];
+      if (st === "note" && notes[s.studentId] != null) return [notes[s.studentId]];
+      return [];
+    });
+    if (noteVals.length) localMoy = round1((noteVals.reduce((a, b) => a + b, 0) / noteVals.length / ev.bareme) * 10);
   }
 
   function setNote(id, raw) {
@@ -552,6 +619,11 @@ function GradeGrid({ ev, canWrite }) {
     setSaved(false);
   }
 
+  function setStatus(studentId, val) {
+    setStatuses((prev) => ({ ...prev, [studentId]: val }));
+    setSaved(false);
+  }
+
   function rowTotal(studentId) {
     const pts = secPts[studentId] || {};
     const allNull = grid.sections.every((sec) => pts[sec.id] == null);
@@ -565,18 +637,26 @@ function GradeGrid({ ev, canWrite }) {
     try {
       let grades;
       if (hasSections) {
-        grades = rows.map((s) => ({
-          studentId: s.studentId,
-          sections: grid.sections.map((sec) => ({
-            sectionId: sec.id,
-            points: secPts[s.studentId]?.[sec.id] ?? null,
-          })),
-        }));
+        grades = rows.map((s) => {
+          const st = statuses[s.studentId] || "note";
+          if (st !== "note") return { studentId: s.studentId, status: st };
+          return {
+            studentId: s.studentId,
+            sections: grid.sections.map((sec) => ({
+              sectionId: sec.id,
+              points: secPts[s.studentId]?.[sec.id] ?? null,
+            })),
+          };
+        });
       } else {
-        grades = rows.map((s) => ({ studentId: s.studentId, note: notes[s.studentId] ?? null }));
+        grades = rows.map((s) => {
+          const st = statuses[s.studentId] || "note";
+          if (st !== "note") return { studentId: s.studentId, status: st };
+          return { studentId: s.studentId, note: notes[s.studentId] ?? null };
+        });
       }
       const res = await api(`/evaluations/${ev.id}/grades`, { method: "PUT", body: JSON.stringify({ grades }) });
-      setBaseline(hasSections ? JSON.stringify(secPts) : JSON.stringify(notes));
+      setBaseline(buildBaseline(hasSections, secPts, notes, statuses));
       setMoyenne(res.moyenne);
       setSaved(true);
     } catch (e) {
@@ -604,6 +684,7 @@ function GradeGrid({ ev, canWrite }) {
             <thead>
               <tr style={{ borderTop: "1px solid var(--border)" }}>
                 <th style={{ textAlign: "left", padding: "7px 18px", fontSize: 12, fontWeight: 700, color: "var(--ink-soft)", background: "var(--surface-2)", width: 200 }}>Élève</th>
+                <th style={{ textAlign: "center", padding: "7px 10px", fontSize: 12, fontWeight: 700, color: "var(--ink-soft)", background: "var(--surface-2)", whiteSpace: "nowrap", width: 120 }}>Statut</th>
                 {grid.sections.map((sec) => (
                   <th key={sec.id} style={{ textAlign: "center", padding: "7px 10px", fontSize: 12, fontWeight: 700, color: "var(--ink-soft)", background: "var(--surface-2)", whiteSpace: "nowrap" }}>
                     {sec.titre}<br />
@@ -618,35 +699,48 @@ function GradeGrid({ ev, canWrite }) {
             <tbody>
               {rows.map((s) => {
                 const total = rowTotal(s.studentId);
+                const st = statuses[s.studentId] || "note";
+                const isAbs = st !== "note";
                 return (
-                  <tr key={s.studentId} style={{ borderTop: "1px solid var(--border)" }}>
+                  <tr key={s.studentId} style={{ borderTop: "1px solid var(--border)", background: isAbs ? "var(--surface-2)" : undefined }}>
                     <td style={{ padding: "8px 18px" }}>
                       <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
                         <Avatar student={s} size={28} />
-                        <span style={{ fontSize: 13, fontWeight: 600, color: "var(--ink)" }}>{s.prenom} {s.nom}</span>
+                        <span style={{ fontSize: 13, fontWeight: 600, color: isAbs ? "var(--ink-soft)" : "var(--ink)" }}>{s.prenom} {s.nom}</span>
                       </span>
+                    </td>
+                    <td style={{ padding: "8px 10px", textAlign: "center" }}>
+                      <StatusSelect value={st} onChange={(val) => setStatus(s.studentId, val)} disabled={!canWrite} />
                     </td>
                     {grid.sections.map((sec) => (
                       <td key={sec.id} style={{ padding: "8px 10px", textAlign: "center" }}>
-                        <input
-                          type="number"
-                          value={secPts[s.studentId]?.[sec.id] ?? ""}
-                          min={0}
-                          max={sec.pointsMax}
-                          step={0.5}
-                          disabled={!canWrite}
-                          onChange={(e) => setSecNote(s.studentId, sec.id, e.target.value)}
-                          placeholder="—"
-                          style={{ width: 58, textAlign: "center", border: "1px solid var(--border)", borderRadius: 9, padding: "6px 6px",
-                            fontFamily: "var(--font-num)", fontWeight: 700, fontSize: 13.5, color: "var(--ink)",
-                            background: canWrite ? "var(--surface)" : "var(--surface-2)", outline: "none" }}
-                        />
+                        {isAbs ? (
+                          <AbsPill status={st} />
+                        ) : (
+                          <input
+                            type="number"
+                            value={secPts[s.studentId]?.[sec.id] ?? ""}
+                            min={0}
+                            max={sec.pointsMax}
+                            step={0.5}
+                            disabled={!canWrite}
+                            onChange={(e) => setSecNote(s.studentId, sec.id, e.target.value)}
+                            placeholder="—"
+                            style={{ width: 58, textAlign: "center", border: "1px solid var(--border)", borderRadius: 9, padding: "6px 6px",
+                              fontFamily: "var(--font-num)", fontWeight: 700, fontSize: 13.5, color: "var(--ink)",
+                              background: canWrite ? "var(--surface)" : "var(--surface-2)", outline: "none" }}
+                          />
+                        )}
                       </td>
                     ))}
                     <td style={{ padding: "8px 10px", textAlign: "center" }}>
-                      <span style={{ fontFamily: "var(--font-num)", fontWeight: 700, fontSize: 14, color: total != null ? "var(--ink)" : "var(--ink-soft)" }}>
-                        {total != null ? total : "—"}
-                      </span>
+                      {isAbs ? (
+                        <AbsPill status={st} />
+                      ) : (
+                        <span style={{ fontFamily: "var(--font-num)", fontWeight: 700, fontSize: 14, color: total != null ? "var(--ink)" : "var(--ink-soft)" }}>
+                          {total != null ? total : "—"}
+                        </span>
+                      )}
                     </td>
                   </tr>
                 );
@@ -654,24 +748,35 @@ function GradeGrid({ ev, canWrite }) {
             </tbody>
           </table>
         ) : (
-          rows.map((s) => (
-            <div key={s.studentId} style={{ display: "grid", gridTemplateColumns: "1fr 130px", alignItems: "center",
-              padding: "8px 18px", borderTop: "1px solid var(--border)" }}>
-              <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                <Avatar student={s} size={30} />
-                <span style={{ fontSize: 13.5, fontWeight: 600, color: "var(--ink)" }}>{s.prenom} {s.nom}</span>
-              </span>
-              <span style={{ display: "flex", alignItems: "center", gap: 6, justifyContent: "flex-end" }}>
-                <input type="number" value={notes[s.studentId] ?? ""} min={0} max={ev.bareme} step={0.5} disabled={!canWrite}
-                  onChange={(e) => setNote(s.studentId, e.target.value)}
-                  placeholder="—"
-                  style={{ width: 62, textAlign: "center", border: "1px solid var(--border)", borderRadius: 9, padding: "7px 8px",
-                    fontFamily: "var(--font-num)", fontWeight: 700, fontSize: 14, color: "var(--ink)",
-                    background: canWrite ? "var(--surface)" : "var(--surface-2)", outline: "none" }} />
-                <span style={{ fontSize: 12.5, color: "var(--ink-soft)", width: 26, fontFamily: "var(--font-num)" }}>/{ev.bareme}</span>
-              </span>
-            </div>
-          ))
+          rows.map((s) => {
+            const st = statuses[s.studentId] || "note";
+            const isAbs = st !== "note";
+            return (
+              <div key={s.studentId} style={{ display: "grid", gridTemplateColumns: "1fr auto 130px", alignItems: "center", gap: 10,
+                padding: "8px 18px", borderTop: "1px solid var(--border)", background: isAbs ? "var(--surface-2)" : undefined }}>
+                <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <Avatar student={s} size={30} />
+                  <span style={{ fontSize: 13.5, fontWeight: 600, color: isAbs ? "var(--ink-soft)" : "var(--ink)" }}>{s.prenom} {s.nom}</span>
+                </span>
+                <StatusSelect value={st} onChange={(val) => setStatus(s.studentId, val)} disabled={!canWrite} />
+                <span style={{ display: "flex", alignItems: "center", gap: 6, justifyContent: "flex-end" }}>
+                  {isAbs ? (
+                    <AbsPill status={st} />
+                  ) : (
+                    <>
+                      <input type="number" value={notes[s.studentId] ?? ""} min={0} max={ev.bareme} step={0.5} disabled={!canWrite}
+                        onChange={(e) => setNote(s.studentId, e.target.value)}
+                        placeholder="—"
+                        style={{ width: 62, textAlign: "center", border: "1px solid var(--border)", borderRadius: 9, padding: "7px 8px",
+                          fontFamily: "var(--font-num)", fontWeight: 700, fontSize: 14, color: "var(--ink)",
+                          background: canWrite ? "var(--surface)" : "var(--surface-2)", outline: "none" }} />
+                      <span style={{ fontSize: 12.5, color: "var(--ink-soft)", width: 26, fontFamily: "var(--font-num)" }}>/{ev.bareme}</span>
+                    </>
+                  )}
+                </span>
+              </div>
+            );
+          })
         )}
       </div>
 

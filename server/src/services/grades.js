@@ -7,12 +7,24 @@ function mean(arr) {
   return arr.reduce((a, b) => a + b, 0) / arr.length;
 }
 
-// grades: [{ type: "form"|"cert", note: number|null, bareme: number }]
+// grades: [{ type: "form"|"cert", note: number|null, bareme: number, status?: string }]
 // subject: { pondForm, pondCert }
+// status: "note" (default) | "abs_just" (excluded) | "abs_nonjust" (counts as 0)
 export function subjectAverages(grades, subject) {
-  const norm = (g) => (g.note / g.bareme) * 10;
-  const form = grades.filter((g) => g.type === "form" && g.note != null).map(norm);
-  const cert = grades.filter((g) => g.type === "cert" && g.note != null).map(norm);
+  const norm = (g) => {
+    if (g.status === "abs_just") return null; // excluded — signal to filter out
+    if (g.status === "abs_nonjust") return 0;
+    if (g.note == null) return null;
+    return (g.note / g.bareme) * 10;
+  };
+  const form = grades
+    .filter((g) => g.type === "form" && g.status !== "abs_just")
+    .map(norm)
+    .filter((v) => v != null);
+  const cert = grades
+    .filter((g) => g.type === "cert" && g.status !== "abs_just")
+    .map(norm)
+    .filter((v) => v != null);
 
   const formAvg = mean(form);
   const certAvg = mean(cert);

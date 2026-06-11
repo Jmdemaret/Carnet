@@ -9,8 +9,14 @@ async function loadEval(id) {
 }
 
 // Moyenne de classe pour une évaluation, ramenée sur /10.
+// Grades may carry a status: "abs_just" (excluded), "abs_nonjust" (counts as 0), "note"/undefined (use note).
 function evalMoyenne(grades, bareme) {
-  const vals = grades.filter((g) => g.note != null).map((g) => (g.note / bareme) * 10);
+  const vals = [];
+  for (const g of grades) {
+    if (g.status === "abs_just") continue; // excluded
+    if (g.status === "abs_nonjust") { vals.push(0); continue; }
+    if (g.note != null) vals.push((g.note / bareme) * 10);
+  }
   if (!vals.length) return null;
   return round1(vals.reduce((a, b) => a + b, 0) / vals.length);
 }
@@ -239,6 +245,7 @@ export async function evaluationRoutes(app) {
         prenom: s.prenom,
         nom: s.nom,
         note: g ? g.note : null,
+        status: g ? g.status : "note",
         sectionPoints,
       };
     });
@@ -275,29 +282,39 @@ export async function evaluationRoutes(app) {
 
       const hasSections = ev.sections.length > 0;
       const sectionMap = new Map(ev.sections.map((s) => [s.id, s]));
+      const VALID_STATUSES = new Set(["note", "abs_just", "abs_nonjust"]);
 
       for (const g of body.grades) {
         if (!validIds.has(g.studentId)) return reply.code(400).send({ error: `Élève ${g.studentId} hors de la classe` });
 
-        if (hasSections) {
-          // Validation per-section
-          if (!Array.isArray(g.sections)) {
-            return reply.code(400).send({ error: `Élève ${g.studentId} : sections[] attendu pour une évaluation sectionnée` });
-          }
-          for (const sg of g.sections) {
-            const sec = sectionMap.get(sg.sectionId);
-            if (!sec) return reply.code(400).send({ error: `Section ${sg.sectionId} n'appartient pas à cette évaluation` });
-            if (sg.points != null) {
-              if (typeof sg.points !== "number" || Number.isNaN(sg.points) || sg.points < 0 || sg.points > sec.pointsMax) {
-                return reply.code(400).send({ error: `Points invalides pour la section ${sg.sectionId} (attendu null ou 0..${sec.pointsMax})` });
+        // Validate status if provided
+        const status = g.status ?? "note";
+        if (!VALID_STATUSES.has(status)) {
+          return reply.code(400).send({ error: `Statut invalide '${status}' pour l'élève ${g.studentId} (attendu note|abs_just|abs_nonjust)` });
+        }
+
+        // Absence statuses bypass note/section validation (note forced to null)
+        if (status === "note") {
+          if (hasSections) {
+            // Validation per-section
+            if (!Array.isArray(g.sections)) {
+              return reply.code(400).send({ error: `Élève ${g.studentId} : sections[] attendu pour une évaluation sectionnée` });
+            }
+            for (const sg of g.sections) {
+              const sec = sectionMap.get(sg.sectionId);
+              if (!sec) return reply.code(400).send({ error: `Section ${sg.sectionId} n'appartient pas à cette évaluation` });
+              if (sg.points != null) {
+                if (typeof sg.points !== "number" || Number.isNaN(sg.points) || sg.points < 0 || sg.points > sec.pointsMax) {
+                  return reply.code(400).send({ error: `Points invalides pour la section ${sg.sectionId} (attendu null ou 0..${sec.pointsMax})` });
+                }
               }
             }
-          }
-        } else {
-          // Validation note plate
-          if (g.note != null) {
-            if (typeof g.note !== "number" || Number.isNaN(g.note) || g.note < 0 || g.note > ev.bareme) {
-              return reply.code(400).send({ error: `Cote invalide pour l'élève ${g.studentId} (attendu null ou 0..${ev.bareme})` });
+          } else {
+            // Validation note plate
+            if (g.note != null) {
+              if (typeof g.note !== "number" || Number.isNaN(g.note) || g.note < 0 || g.note > ev.bareme) {
+                return reply.code(400).send({ error: `Cote invalide pour l'élève ${g.studentId} (attendu null ou 0..${ev.bareme})` });
+              }
             }
           }
         }
@@ -305,12 +322,26 @@ export async function evaluationRoutes(app) {
 
       // Enregistrement
       for (const g of body.grades) {
-        if (hasSections) {
-          // Upsert Grade (sans note pour l'instant)
+        const status = g.status ?? "note";
+        const isAbsence = status === "abs_just" || status === "abs_nonjust";
+
+        if (isAbsence) {
+          // Absence: force note=null, clear GradeSection points, set status
           const grade = await prisma.grade.upsert({
             where: { evaluationId_studentId: { evaluationId: evalId, studentId: g.studentId } },
-            create: { evaluationId: evalId, studentId: g.studentId, note: null },
-            update: {},
+            create: { evaluationId: evalId, studentId: g.studentId, note: null, status },
+            update: { note: null, status },
+          });
+          // Clear any existing GradeSection points for this grade
+          if (hasSections) {
+            await prisma.gradeSection.updateMany({ where: { gradeId: grade.id }, data: { points: null } });
+          }
+        } else if (hasSections) {
+          // Normal note, sectioned eval
+          const grade = await prisma.grade.upsert({
+            where: { evaluationId_studentId: { evaluationId: evalId, studentId: g.studentId } },
+            create: { evaluationId: evalId, studentId: g.studentId, note: null, status: "note" },
+            update: { status: "note" },
           });
 
           // Upsert GradeSection + calculer note = sum
@@ -331,17 +362,18 @@ export async function evaluationRoutes(app) {
           const newNote = allNull ? null : totalPoints;
           await prisma.grade.update({ where: { id: grade.id }, data: { note: newNote } });
         } else {
-          // Comportement plat existant
+          // Normal note, flat eval
           await prisma.grade.upsert({
             where: { evaluationId_studentId: { evaluationId: evalId, studentId: g.studentId } },
-            create: { evaluationId: evalId, studentId: g.studentId, note: g.note ?? null },
-            update: { note: g.note ?? null },
+            create: { evaluationId: evalId, studentId: g.studentId, note: g.note ?? null, status: "note" },
+            update: { note: g.note ?? null, status: "note" },
           });
         }
       }
 
       const allGrades = await prisma.grade.findMany({ where: { evaluationId: evalId } });
-      const hasAny = allGrades.some((g) => g.note != null);
+      // encoded = true if at least one grade has note != null OR is abs_nonjust (counts as 0)
+      const hasAny = allGrades.some((g) => g.note != null || g.status === "abs_nonjust");
       if (ev.encoded !== hasAny) {
         await prisma.evaluation.update({ where: { id: evalId }, data: { encoded: hasAny } });
       }
