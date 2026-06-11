@@ -1,5 +1,5 @@
 // App.jsx — Routing, état global, thème (direction visuelle « Atelier » validée).
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Sidebar, TopBar } from "./shell.jsx";
 import { STUDENTS, fullName } from "./data.js";
 import { ScreenDashboard } from "./screens/Dashboard.jsx";
@@ -12,6 +12,8 @@ import { ScreenProgramme } from "./screens/Programme.jsx";
 import { ScreenParents } from "./screens/Parents.jsx";
 import { ScreenAdmin } from "./screens/Admin.jsx";
 import { ScreenBulletin } from "./screens/Bulletin.jsx";
+import { useAuth, LoginScreen } from "./auth.jsx";
+import { api } from "./api.js";
 
 // Thème retenu lors de la phase de design (direction « Atelier ») :
 // bleu institutionnel, Bricolage Grotesque + Hanken Grotesque, densité regular,
@@ -27,10 +29,18 @@ const THEME = {
 };
 
 export default function App() {
+  const { user, ready, logout } = useAuth();
   const [route, setRoute] = useState("dashboard");
   const [eleve, setEleve] = useState(STUDENTS.find((s) => s.focus) || STUDENTS[0]);
   const [period, setPeriod] = useState("P2");
   const [collapsed, setCollapsed] = useState(false);
+  const [klass, setKlass] = useState(null);
+  useEffect(() => {
+    if (!user) return;
+    api("/classes")
+      .then((cs) => setKlass(cs.find((c) => c.nom === "3e B") || cs[0] || null))
+      .catch(() => setKlass(null));
+  }, [user]);
 
   const vars = {
     "--primary": THEME.primary,
@@ -65,7 +75,7 @@ export default function App() {
   const titles = {
     dashboard: { t: "Tableau de bord", c: "Classe 3e B" },
     eleves: { t: "Élèves", c: "Classe 3e B" },
-    eleve: { t: fullName(eleve), c: "Élèves · 3e B" },
+    eleve: { t: eleve ? `${eleve.prenom || eleve.p} ${eleve.nom || eleve.n}` : "Élève", c: "Élèves · 3e B" },
     evals: { t: "Évaluations", c: "Classe 3e B" },
     injection: { t: "Injection des évaluations", c: "Import IA" },
     analyse: { t: "Analyse", c: "Classe 3e B" },
@@ -78,10 +88,13 @@ export default function App() {
 
   function openEleve(s) { setEleve(s); setRoute("eleve"); }
 
+  if (!ready) return null;
+  if (!user) return <LoginScreen />;
+
   return (
     <div style={{ ...vars, height: "100vh", display: "flex", overflow: "hidden" }}>
       <div className="no-print" style={{ display: "flex", height: "100%" }}>
-        <Sidebar route={route === "eleve" ? "eleves" : route} onNav={setRoute} collapsed={collapsed} />
+        <Sidebar route={route === "eleve" ? "eleves" : route} onNav={setRoute} collapsed={collapsed} user={user} onLogout={logout} />
       </div>
       <div style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0, height: "100%" }}>
         <div className="no-print">
@@ -89,16 +102,16 @@ export default function App() {
             title={head.t} crumb={head.c} />
         </div>
         <main className="main-scroll" style={{ flex: 1, overflowY: "auto", padding: "var(--gap)" }}>
-          {route === "dashboard" && <ScreenDashboard period={period} onOpenEleve={openEleve} />}
-          {route === "eleves" && <ScreenEleves onOpenEleve={openEleve} />}
-          {route === "eleve" && <ScreenEleve student={eleve} period={period} />}
+          {route === "dashboard" && <ScreenDashboard period={period} klassId={klass?.id} onOpenEleve={openEleve} />}
+          {route === "eleves" && <ScreenEleves klassId={klass?.id} onOpenEleve={openEleve} />}
+          {route === "eleve" && <ScreenEleve studentId={eleve?.id} period={period} />}
           {route === "evals" && <ScreenEvaluations period={period} />}
           {route === "injection" && <ScreenInjection />}
           {route === "analyse" && <ScreenAnalyse period={period} onOpenEleve={openEleve} />}
           {route === "programme" && <ScreenProgramme period={period} />}
           {route === "parents" && <ScreenParents />}
           {route === "admin" && <ScreenAdmin />}
-          {route === "bulletins" && <ScreenBulletin period={period} />}
+          {route === "bulletins" && <ScreenBulletin period={period} klassId={klass?.id} />}
         </main>
       </div>
     </div>
