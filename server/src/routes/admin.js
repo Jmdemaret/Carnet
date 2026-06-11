@@ -14,7 +14,7 @@ export async function adminRoutes(app) {
   });
 
   app.post("/api/admin/subjects", { preHandler: app.requireAdmin }, async (request, reply) => {
-    const { nom, abbr, hue, pondForm, pondCert } = request.body || {};
+    const { nom, abbr, hue, pondForm, pondCert, certOnly } = request.body || {};
     if (!nom || typeof nom !== "string" || nom.trim() === "") {
       return reply.code(400).send({ error: "nom est requis et non vide" });
     }
@@ -31,7 +31,7 @@ export async function adminRoutes(app) {
       return reply.code(400).send({ error: "pondForm + pondCert doit être égal à 100" });
     }
     const subject = await prisma.subject.create({
-      data: { nom: nom.trim(), abbr: abbr.trim(), hue: hueInt, pondForm: pF, pondCert: pC, active: true },
+      data: { nom: nom.trim(), abbr: abbr.trim(), hue: hueInt, pondForm: pF, pondCert: pC, active: true, certOnly: Boolean(certOnly) },
     });
     return reply.code(201).send(subject);
   });
@@ -76,6 +76,9 @@ export async function adminRoutes(app) {
     }
     if (body.active !== undefined) {
       data.active = Boolean(body.active);
+    }
+    if (body.certOnly !== undefined) {
+      data.certOnly = Boolean(body.certOnly);
     }
 
     const updated = await prisma.subject.update({ where: { id }, data });

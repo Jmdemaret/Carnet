@@ -26,6 +26,7 @@ model Subject {
   pondForm     Int
   pondCert     Int
   active       Boolean         @default(true)
+  certOnly     Boolean         @default(false)
   classes      ClassSubject[]
   evaluations  Evaluation[]
   competencies Competency[]

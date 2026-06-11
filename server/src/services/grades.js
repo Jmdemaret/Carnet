@@ -8,8 +8,9 @@ function mean(arr) {
 }
 
 // grades: [{ type: "form"|"cert", note: number|null, bareme: number, status?: string }]
-// subject: { pondForm, pondCert }
+// subject: { pondForm, pondCert, certOnly? }
 // status: "note" (default) | "abs_just" (excluded) | "abs_nonjust" (counts as 0)
+// certOnly: si true, la pondérée se calcule sur le certificatif seul (formatif exclu).
 export function subjectAverages(grades, subject) {
   const norm = (g) => {
     if (g.status === "abs_just") return null; // excluded — signal to filter out
@@ -30,7 +31,10 @@ export function subjectAverages(grades, subject) {
   const certAvg = mean(cert);
 
   let pondere = null;
-  if (formAvg != null && certAvg != null) {
+  if (subject.certOnly) {
+    // Moyenne sur le certificatif seulement : le formatif n'entre pas dans la pondérée.
+    pondere = certAvg;
+  } else if (formAvg != null && certAvg != null) {
     pondere = (formAvg * subject.pondForm + certAvg * subject.pondCert) / 100;
   } else if (formAvg != null) {
     pondere = formAvg;
