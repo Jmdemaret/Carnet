@@ -63,6 +63,7 @@ model Klass {
   students      Student[]
   evaluations   Evaluation[]
   scheduleSlots ScheduleSlot[]
+  sessions      Session[]
 }
 
 model ScheduleSlot {
@@ -73,6 +74,22 @@ model ScheduleSlot {
   endTime   String? // "09:50" (optionnel)
   ordre     Int     @default(0)
   klass     Klass   @relation(fields: [klassId], references: [id])
+  sessions  Session[]
+}
+
+model Session {
+  id             Int           @id @default(autoincrement())
+  klassId        Int
+  slotId         Int?          // créneau d'origine (null = séance ponctuelle)
+  date           String        // ISO "YYYY-MM-DD"
+  titre          String?
+  contenu        String?       // « ce qui a été vu »
+  devoirs        String?
+  devoirEcheance String?       // ISO "YYYY-MM-DD"
+  klass          Klass         @relation(fields: [klassId], references: [id])
+  slot           ScheduleSlot? @relation(fields: [slotId], references: [id])
+
+  @@unique([slotId, date])
 }
 
 model ClassSubject {
