@@ -2,7 +2,10 @@ import { prisma } from "../prisma.js";
 import { round1 } from "../services/grades.js";
 
 async function loadEval(id) {
-  return prisma.evaluation.findUnique({ where: { id }, include: { subject: true, themes: true } });
+  return prisma.evaluation.findUnique({
+    where: { id },
+    include: { subject: true, themes: true, sections: { orderBy: { ordre: "asc" } } },
+  });
 }
 
 // Moyenne de classe pour une évaluation, ramenée sur /10.
@@ -13,7 +16,7 @@ function evalMoyenne(grades, bareme) {
 }
 
 export async function evaluationRoutes(app) {
-  // Liste des évaluations d'une classe pour une période.
+  // ── Liste des évaluations d'une classe pour une période ──────────────────
   app.get("/api/classes/:id/evaluations", { preHandler: app.requireAuth }, async (request, reply) => {
     const klassId = Number(request.params.id);
     if (!Number.isInteger(klassId)) return reply.code(400).send({ error: "ID invalide" });
@@ -24,7 +27,12 @@ export async function evaluationRoutes(app) {
     const total = await prisma.student.count({ where: { klassId } });
     const evals = await prisma.evaluation.findMany({
       where: { klassId, periodId: period.id },
-      include: { subject: true, themes: true, grades: { select: { note: true } } },
+      include: {
+        subject: true,
+        themes: true,
+        grades: { select: { note: true } },
+        sections: { select: { id: true } },
+      },
       orderBy: [{ subjectId: "asc" }, { date: "asc" }],
     });
 
@@ -40,10 +48,171 @@ export async function evaluationRoutes(app) {
       themes: e.themes.map((t) => t.label),
       saisies: e.grades.filter((g) => g.note != null).length,
       total,
+      sectionsCount: e.sections.length,
     }));
   });
 
-  // Grille de cotes d'une évaluation (tous les élèves de la classe).
+  // ── Créer une évaluation pour une classe ────────────────────────────────
+  app.post(
+    "/api/classes/:id/evaluations",
+    { preHandler: app.requireRole("direction", "titulaire", "enseignant") },
+    async (request, reply) => {
+      const klassId = Number(request.params.id);
+      if (!Number.isInteger(klassId)) return reply.code(400).send({ error: "ID invalide" });
+
+      const body = request.body || {};
+      const { subjectId, periodCode, titre, type, date, ponderation, sections } = body;
+      let { bareme } = body;
+
+      // Validations de base
+      if (!subjectId || !periodCode || !titre || !type || !date || ponderation == null) {
+        return reply.code(400).send({ error: "Champs requis : subjectId, periodCode, titre, type, date, ponderation" });
+      }
+      if (!["form", "cert"].includes(type)) {
+        return reply.code(400).send({ error: "type doit être 'form' ou 'cert'" });
+      }
+
+      // Vérifier klass, subject, period
+      const klass = await prisma.klass.findUnique({ where: { id: klassId } });
+      if (!klass) return reply.code(404).send({ error: "Classe introuvable" });
+
+      const cs = await prisma.classSubject.findFirst({ where: { klassId, subjectId: Number(subjectId) } });
+      if (!cs) return reply.code(400).send({ error: "Matière non rattachée à cette classe" });
+
+      const period = await prisma.period.findUnique({ where: { code: periodCode } });
+      if (!period) return reply.code(400).send({ error: "Période introuvable" });
+
+      // Sections : si non-vide → bareme = sum(pointsMax)
+      const hasSections = Array.isArray(sections) && sections.length > 0;
+      if (hasSections) {
+        bareme = sections.reduce((sum, s) => sum + Number(s.pointsMax), 0);
+      } else {
+        if (bareme == null) return reply.code(400).send({ error: "bareme requis quand aucune section n'est fournie" });
+        bareme = Number(bareme);
+      }
+
+      const ev = await prisma.evaluation.create({
+        data: {
+          subjectId: Number(subjectId),
+          klassId,
+          periodId: period.id,
+          titre,
+          type,
+          date,
+          ponderation: Number(ponderation),
+          bareme,
+          encoded: false,
+          ...(hasSections && {
+            sections: {
+              create: sections.map((s, i) => ({
+                titre: s.titre,
+                pointsMax: Number(s.pointsMax),
+                ordre: i,
+              })),
+            },
+          }),
+        },
+        include: { sections: { orderBy: { ordre: "asc" } } },
+      });
+
+      return reply.code(201).send(ev);
+    }
+  );
+
+  // ── Modifier une évaluation ──────────────────────────────────────────────
+  app.put(
+    "/api/evaluations/:id",
+    { preHandler: app.requireRole("direction", "titulaire", "enseignant") },
+    async (request, reply) => {
+      const evalId = Number(request.params.id);
+      if (!Number.isInteger(evalId)) return reply.code(400).send({ error: "ID invalide" });
+      const ev = await loadEval(evalId);
+      if (!ev) return reply.code(404).send({ error: "Évaluation introuvable" });
+
+      const body = request.body || {};
+      const { titre, type, date, ponderation, sections } = body;
+      let { bareme } = body;
+
+      if (type != null && !["form", "cert"].includes(type)) {
+        return reply.code(400).send({ error: "type doit être 'form' ou 'cert'" });
+      }
+
+      const hasSections = Array.isArray(sections) && sections.length > 0;
+
+      if (hasSections) {
+        // Remplacer les sections : effacer GradeSection + EvaluationSection, recréer, reset notes
+        bareme = sections.reduce((sum, s) => sum + Number(s.pointsMax), 0);
+
+        const gradeIds = (await prisma.grade.findMany({ where: { evaluationId: evalId }, select: { id: true } }))
+          .map((g) => g.id);
+
+        await prisma.$transaction([
+          prisma.gradeSection.deleteMany({ where: { gradeId: { in: gradeIds } } }),
+          prisma.evaluationSection.deleteMany({ where: { evaluationId: evalId } }),
+          prisma.grade.updateMany({ where: { evaluationId: evalId }, data: { note: null } }),
+          prisma.evaluation.update({
+            where: { id: evalId },
+            data: {
+              ...(titre != null && { titre }),
+              ...(type != null && { type }),
+              ...(date != null && { date }),
+              ...(ponderation != null && { ponderation: Number(ponderation) }),
+              bareme,
+              encoded: false,
+            },
+          }),
+          ...sections.map((s, i) =>
+            prisma.evaluationSection.create({
+              data: { evaluationId: evalId, titre: s.titre, pointsMax: Number(s.pointsMax), ordre: i },
+            })
+          ),
+        ]);
+      } else {
+        // Mise à jour des méta uniquement
+        const data = {};
+        if (titre != null) data.titre = titre;
+        if (type != null) data.type = type;
+        if (date != null) data.date = date;
+        if (ponderation != null) data.ponderation = Number(ponderation);
+        if (bareme != null) data.bareme = Number(bareme);
+        await prisma.evaluation.update({ where: { id: evalId }, data });
+      }
+
+      const updated = await prisma.evaluation.findUnique({
+        where: { id: evalId },
+        include: { sections: { orderBy: { ordre: "asc" } } },
+      });
+      return updated;
+    }
+  );
+
+  // ── Supprimer une évaluation ─────────────────────────────────────────────
+  app.delete(
+    "/api/evaluations/:id",
+    { preHandler: app.requireRole("direction", "titulaire", "enseignant") },
+    async (request, reply) => {
+      const evalId = Number(request.params.id);
+      if (!Number.isInteger(evalId)) return reply.code(400).send({ error: "ID invalide" });
+      const ev = await prisma.evaluation.findUnique({ where: { id: evalId } });
+      if (!ev) return reply.code(404).send({ error: "Évaluation introuvable" });
+
+      const gradeIds = (await prisma.grade.findMany({ where: { evaluationId: evalId }, select: { id: true } }))
+        .map((g) => g.id);
+
+      await prisma.$transaction([
+        prisma.gradeSection.deleteMany({ where: { gradeId: { in: gradeIds } } }),
+        prisma.grade.deleteMany({ where: { evaluationId: evalId } }),
+        prisma.evaluationTheme.deleteMany({ where: { evaluationId: evalId } }),
+        prisma.evaluationCompetency.deleteMany({ where: { evaluationId: evalId } }),
+        prisma.evaluationSection.deleteMany({ where: { evaluationId: evalId } }),
+        prisma.evaluation.delete({ where: { id: evalId } }),
+      ]);
+
+      return { deleted: evalId };
+    }
+  );
+
+  // ── Grille de cotes d'une évaluation (tous les élèves de la classe) ──────
   app.get("/api/evaluations/:id/grades", { preHandler: app.requireAuth }, async (request, reply) => {
     const evalId = Number(request.params.id);
     if (!Number.isInteger(evalId)) return reply.code(400).send({ error: "ID invalide" });
@@ -51,23 +220,44 @@ export async function evaluationRoutes(app) {
     if (!ev) return reply.code(404).send({ error: "Évaluation introuvable" });
 
     const students = await prisma.student.findMany({ where: { klassId: ev.klassId }, orderBy: { nom: "asc" } });
-    const grades = await prisma.grade.findMany({ where: { evaluationId: evalId } });
-    const byStudent = new Map(grades.map((g) => [g.studentId, g.note]));
-    const rows = students.map((s) => ({
-      studentId: s.id, prenom: s.prenom, nom: s.nom,
-      note: byStudent.has(s.id) ? byStudent.get(s.id) : null,
-    }));
+    const grades = await prisma.grade.findMany({
+      where: { evaluationId: evalId },
+      include: { sections: true },
+    });
+    const byStudent = new Map(grades.map((g) => [g.studentId, g]));
+
+    const rows = students.map((s) => {
+      const g = byStudent.get(s.id);
+      const sectionPoints = {};
+      if (g) {
+        for (const gs of g.sections) {
+          sectionPoints[gs.sectionId] = gs.points;
+        }
+      }
+      return {
+        studentId: s.id,
+        prenom: s.prenom,
+        nom: s.nom,
+        note: g ? g.note : null,
+        sectionPoints,
+      };
+    });
 
     return {
-      id: ev.id, titre: ev.titre, type: ev.type, date: ev.date,
-      ponderation: ev.ponderation, bareme: ev.bareme,
+      id: ev.id,
+      titre: ev.titre,
+      type: ev.type,
+      date: ev.date,
+      ponderation: ev.ponderation,
+      bareme: ev.bareme,
       subject: { id: ev.subject.id, nom: ev.subject.nom, abbr: ev.subject.abbr, hue: ev.subject.hue },
+      sections: ev.sections.map((s) => ({ id: s.id, titre: s.titre, pointsMax: s.pointsMax, ordre: s.ordre })),
       moyenne: evalMoyenne(rows, ev.bareme),
       students: rows,
     };
   });
 
-  // Enregistrement en lot des cotes (écriture gardée par rôle).
+  // ── Enregistrement en lot des cotes ──────────────────────────────────────
   app.put(
     "/api/evaluations/:id/grades",
     { preHandler: app.requireRole("direction", "titulaire", "enseignant") },
@@ -83,24 +273,72 @@ export async function evaluationRoutes(app) {
       const classStudents = await prisma.student.findMany({ where: { klassId: ev.klassId }, select: { id: true } });
       const validIds = new Set(classStudents.map((s) => s.id));
 
+      const hasSections = ev.sections.length > 0;
+      const sectionMap = new Map(ev.sections.map((s) => [s.id, s]));
+
       for (const g of body.grades) {
         if (!validIds.has(g.studentId)) return reply.code(400).send({ error: `Élève ${g.studentId} hors de la classe` });
-        if (g.note != null) {
-          if (typeof g.note !== "number" || Number.isNaN(g.note) || g.note < 0 || g.note > ev.bareme) {
-            return reply.code(400).send({ error: `Cote invalide pour l'élève ${g.studentId} (attendu null ou 0..${ev.bareme})` });
+
+        if (hasSections) {
+          // Validation per-section
+          if (!Array.isArray(g.sections)) {
+            return reply.code(400).send({ error: `Élève ${g.studentId} : sections[] attendu pour une évaluation sectionnée` });
+          }
+          for (const sg of g.sections) {
+            const sec = sectionMap.get(sg.sectionId);
+            if (!sec) return reply.code(400).send({ error: `Section ${sg.sectionId} n'appartient pas à cette évaluation` });
+            if (sg.points != null) {
+              if (typeof sg.points !== "number" || Number.isNaN(sg.points) || sg.points < 0 || sg.points > sec.pointsMax) {
+                return reply.code(400).send({ error: `Points invalides pour la section ${sg.sectionId} (attendu null ou 0..${sec.pointsMax})` });
+              }
+            }
+          }
+        } else {
+          // Validation note plate
+          if (g.note != null) {
+            if (typeof g.note !== "number" || Number.isNaN(g.note) || g.note < 0 || g.note > ev.bareme) {
+              return reply.code(400).send({ error: `Cote invalide pour l'élève ${g.studentId} (attendu null ou 0..${ev.bareme})` });
+            }
           }
         }
       }
 
-      await prisma.$transaction(
-        body.grades.map((g) =>
-          prisma.grade.upsert({
+      // Enregistrement
+      for (const g of body.grades) {
+        if (hasSections) {
+          // Upsert Grade (sans note pour l'instant)
+          const grade = await prisma.grade.upsert({
+            where: { evaluationId_studentId: { evaluationId: evalId, studentId: g.studentId } },
+            create: { evaluationId: evalId, studentId: g.studentId, note: null },
+            update: {},
+          });
+
+          // Upsert GradeSection + calculer note = sum
+          let totalPoints = 0;
+          let allNull = true;
+          for (const sg of g.sections) {
+            await prisma.gradeSection.upsert({
+              where: { gradeId_sectionId: { gradeId: grade.id, sectionId: sg.sectionId } },
+              create: { gradeId: grade.id, sectionId: sg.sectionId, points: sg.points ?? null },
+              update: { points: sg.points ?? null },
+            });
+            if (sg.points != null) {
+              totalPoints += sg.points;
+              allNull = false;
+            }
+          }
+
+          const newNote = allNull ? null : totalPoints;
+          await prisma.grade.update({ where: { id: grade.id }, data: { note: newNote } });
+        } else {
+          // Comportement plat existant
+          await prisma.grade.upsert({
             where: { evaluationId_studentId: { evaluationId: evalId, studentId: g.studentId } },
             create: { evaluationId: evalId, studentId: g.studentId, note: g.note ?? null },
             update: { note: g.note ?? null },
-          })
-        )
-      );
+          });
+        }
+      }
 
       const allGrades = await prisma.grade.findMany({ where: { evaluationId: evalId } });
       const hasAny = allGrades.some((g) => g.note != null);

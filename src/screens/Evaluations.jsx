@@ -1,6 +1,6 @@
 // Evaluations.jsx — Saisie & gestion des évaluations (lit/écrit l'API).
 import { useEffect, useMemo, useState } from "react";
-import { AIChip, Avatar, Btn, Card, Icon, SubjectChip, SubjectDot, TypeBadge } from "../components.jsx";
+import { AIChip, Avatar, Btn, Card, Drawer, FormField, Icon, SegTabs, SubjectChip, SubjectDot, Switch, TextInput, TypeBadge } from "../components.jsx";
 import { api } from "../api.js";
 import { useAuth } from "../auth.jsx";
 import { round1, subjColor, subjSoft } from "../data.js";
@@ -17,11 +17,14 @@ export function ScreenEvaluations({ period, klassId }) {
   const [subId, setSubId] = useState(null);
   const [selId, setSelId] = useState(null);
 
+  // Drawer création/édition
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [editingEval, setEditingEval] = useState(null); // null = création, objet = édition
+
   // Charge matières + évaluations de la période.
-  useEffect(() => {
+  function loadEvals() {
     if (!klassId) return;
-    setLoading(true);
-    Promise.all([
+    return Promise.all([
       api("/subjects"),
       api(`/classes/${klassId}/evaluations?period=${period}`),
     ])
@@ -29,8 +32,12 @@ export function ScreenEvaluations({ period, klassId }) {
         setSubjects(subs);
         setEvals(evList);
       })
-      .catch(() => { setSubjects([]); setEvals([]); })
-      .finally(() => setLoading(false));
+      .catch(() => { setSubjects([]); setEvals([]); });
+  }
+
+  useEffect(() => {
+    setLoading(true);
+    loadEvals()?.finally(() => setLoading(false));
   }, [klassId, period]);
 
   // Matières qui ont au moins une évaluation sur la période.
@@ -50,6 +57,33 @@ export function ScreenEvaluations({ period, klassId }) {
   const sub = subjects.find((s) => s.id === subId);
   const sel = list.find((e) => e.id === selId);
 
+  function openCreate() {
+    setEditingEval(null);
+    setDrawerOpen(true);
+  }
+
+  function openEdit(ev) {
+    setEditingEval(ev);
+    setDrawerOpen(true);
+  }
+
+  async function handleDelete(ev) {
+    if (!window.confirm(`Supprimer l'évaluation "${ev.titre}" ? Cette action est irréversible.`)) return;
+    try {
+      await api(`/evaluations/${ev.id}`, { method: "DELETE" });
+      setSelId(null);
+      await loadEvals();
+    } catch (e) {
+      alert("Erreur lors de la suppression : " + (e.message || "inconnue"));
+    }
+  }
+
+  async function handleSaved(newId) {
+    setDrawerOpen(false);
+    await loadEvals();
+    if (newId) setSelId(newId);
+  }
+
   if (loading) return <div className="screen"><p style={{ color: "var(--ink-soft)" }}>Chargement…</p></div>;
 
   return (
@@ -63,7 +97,7 @@ export function ScreenEvaluations({ period, klassId }) {
         ))}
         <span style={{ fontSize: 12.5, color: "var(--ink-soft)", marginLeft: 4 }}>· Période {period}</span>
         <div style={{ flex: 1 }} />
-        {canWrite && <Btn kind="primary" icon="plus" size="sm">Nouvelle évaluation</Btn>}
+        {canWrite && <Btn kind="primary" icon="plus" size="sm" onClick={openCreate}>Nouvelle évaluation</Btn>}
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "330px minmax(0,1fr)", gap: "var(--gap)", alignItems: "start" }} className="eval-grid">
@@ -77,7 +111,15 @@ export function ScreenEvaluations({ period, klassId }) {
                 border: active && sub ? `1.5px solid ${subjColor(sub.hue)}` : "1px solid var(--border)",
                 boxShadow: active && sub ? `0 2px 10px ${subjSoft(sub.hue)}` : "none", fontFamily: "var(--font-ui)" }}>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 7 }}>
-                  <TypeBadge type={e.type} />
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                    <TypeBadge type={e.type} />
+                    {e.sectionsCount > 0 && (
+                      <span style={{ fontSize: 11, fontWeight: 700, padding: "2px 7px", borderRadius: 6,
+                        color: "oklch(0.46 0.11 260)", background: "oklch(0.95 0.04 260)" }}>
+                        {e.sectionsCount} sections
+                      </span>
+                    )}
+                  </div>
                   {e.saisies > 0
                     ? <span style={{ fontSize: 11, fontWeight: 700, color: "oklch(0.5 0.12 150)", display: "inline-flex", alignItems: "center", gap: 3 }}><Icon name="check" size={12} stroke={2.5} />{e.saisies}/{e.total}</span>
                     : <span style={{ fontSize: 11, fontWeight: 700, color: "oklch(0.6 0.13 60)" }}>À encoder</span>}
@@ -95,13 +137,216 @@ export function ScreenEvaluations({ period, klassId }) {
         </div>
 
         {/* Détail évaluation sélectionnée */}
-        {sel && sub ? <EvalDetail key={sel.id} sub={sub} ev={sel} canWrite={canWrite} /> : <Card><p style={{ color: "var(--ink-soft)", margin: 0 }}>Sélectionnez une évaluation.</p></Card>}
+        {sel && sub
+          ? <EvalDetail key={sel.id} sub={sub} ev={sel} canWrite={canWrite} onEdit={openEdit} onDelete={handleDelete} />
+          : <Card><p style={{ color: "var(--ink-soft)", margin: 0 }}>Sélectionnez une évaluation.</p></Card>}
       </div>
+
+      {/* Drawer création / édition */}
+      {canWrite && (
+        <EvalDrawer
+          open={drawerOpen}
+          onClose={() => setDrawerOpen(false)}
+          onSaved={handleSaved}
+          editingEval={editingEval}
+          subId={subId}
+          period={period}
+          klassId={klassId}
+        />
+      )}
     </div>
   );
 }
 
-function EvalDetail({ sub, ev, canWrite }) {
+/* ---------- Drawer création / édition d'évaluation ---------- */
+function EvalDrawer({ open, onClose, onSaved, editingEval, subId, period, klassId }) {
+  const isEdit = !!editingEval;
+
+  // Champs du formulaire
+  const [titre, setTitre] = useState("");
+  const [type, setType] = useState("form");
+  const [date, setDate] = useState("");
+  const [ponderation, setPonderation] = useState("10");
+  const [bareme, setBareme] = useState("20");
+  const [sectionsOn, setSectionsOn] = useState(false);
+  const [sections, setSections] = useState([{ titre: "", pointsMax: "" }]);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(null);
+
+  // Initialiser le formulaire quand le drawer s'ouvre
+  useEffect(() => {
+    if (!open) return;
+    setError(null);
+    if (isEdit) {
+      setTitre(editingEval.titre || "");
+      setType(editingEval.type || "form");
+      setDate(editingEval.date || "");
+      setPonderation(String(editingEval.ponderation ?? "10"));
+      const hasSections = (editingEval.sectionsCount || 0) > 0;
+      setSectionsOn(hasSections);
+      if (hasSections && editingEval.sections) {
+        setSections(editingEval.sections.map((s) => ({ titre: s.titre, pointsMax: String(s.pointsMax) })));
+      } else {
+        setSections([{ titre: "", pointsMax: "" }]);
+        setBareme(String(editingEval.bareme ?? "20"));
+      }
+    } else {
+      setTitre("");
+      setType("form");
+      setDate("");
+      setPonderation("10");
+      setBareme("20");
+      setSectionsOn(false);
+      setSections([{ titre: "", pointsMax: "" }]);
+    }
+  }, [open, isEdit, editingEval]);
+
+  const sectionsBareme = sections.reduce((acc, s) => acc + (Number(s.pointsMax) || 0), 0);
+
+  function addSection() {
+    setSections((prev) => [...prev, { titre: "", pointsMax: "" }]);
+  }
+
+  function removeSection(idx) {
+    setSections((prev) => prev.filter((_, i) => i !== idx));
+  }
+
+  function updateSection(idx, field, value) {
+    setSections((prev) => prev.map((s, i) => i === idx ? { ...s, [field]: value } : s));
+  }
+
+  async function handleSubmit() {
+    if (!titre.trim()) { setError("Le titre est obligatoire."); return; }
+    setSaving(true);
+    setError(null);
+    try {
+      const body = {
+        titre: titre.trim(),
+        type,
+        date: date.trim(),
+        ponderation: Number(ponderation),
+      };
+      if (sectionsOn) {
+        const validSections = sections
+          .filter((s) => s.titre.trim())
+          .map((s) => ({ titre: s.titre.trim(), pointsMax: Number(s.pointsMax) || 0 }));
+        if (validSections.length === 0) { setError("Ajoutez au moins une section avec un titre."); setSaving(false); return; }
+        body.sections = validSections;
+      } else {
+        body.bareme = Number(bareme) || 20;
+      }
+
+      let result;
+      if (isEdit) {
+        result = await api(`/evaluations/${editingEval.id}`, { method: "PUT", body: JSON.stringify(body) });
+        onSaved(null);
+      } else {
+        body.subjectId = subId;
+        body.periodCode = period;
+        result = await api(`/classes/${klassId}/evaluations`, { method: "POST", body: JSON.stringify(body) });
+        onSaved(result.id);
+      }
+    } catch (e) {
+      setError(e.message || "Erreur lors de l'enregistrement.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Drawer
+      open={open}
+      onClose={onClose}
+      title={isEdit ? "Modifier l'évaluation" : "Nouvelle évaluation"}
+      sub={isEdit ? editingEval.titre : undefined}
+      footer={
+        <>
+          {error && <span style={{ fontSize: 12.5, color: "oklch(0.55 0.16 25)", marginRight: "auto" }}>{error}</span>}
+          <Btn kind="ghost" onClick={onClose}>Annuler</Btn>
+          <Btn kind="primary" icon="check" onClick={handleSubmit} style={{ opacity: saving ? 0.6 : 1, pointerEvents: saving ? "none" : "auto" }}>
+            {saving ? "Enregistrement…" : isEdit ? "Enregistrer" : "Créer"}
+          </Btn>
+        </>
+      }
+    >
+      <FormField label="Titre">
+        <TextInput value={titre} onChange={(e) => setTitre(e.target.value)} placeholder="Ex. : Interrogation chapitre 3" />
+      </FormField>
+
+      <FormField label="Type">
+        <SegTabs
+          tabs={[{ v: "form", label: "Formatif" }, { v: "cert", label: "Certificatif" }]}
+          value={type}
+          onChange={setType}
+          size="sm"
+        />
+      </FormField>
+
+      <FormField label="Date (JJ/MM)">
+        <TextInput value={date} onChange={(e) => setDate(e.target.value)} placeholder="Ex. : 15/03" style={{ width: 120 }} />
+      </FormField>
+
+      <FormField label="Pondération (%)" hint="Part de cette évaluation dans la moyenne de la période.">
+        <TextInput type="number" value={ponderation} onChange={(e) => setPonderation(e.target.value)} min={0} max={100} step={1} style={{ width: 100 }} />
+      </FormField>
+
+      {/* Toggle sections */}
+      <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 18 }}>
+        <Switch on={sectionsOn} onClick={() => setSectionsOn((v) => !v)} />
+        <span style={{ fontSize: 13.5, fontWeight: 600, color: "var(--ink)" }}>Évaluation en sections</span>
+      </div>
+
+      {!sectionsOn && (
+        <FormField label="Barème (total des points)">
+          <TextInput type="number" value={bareme} onChange={(e) => setBareme(e.target.value)} min={1} step={1} style={{ width: 100 }} />
+        </FormField>
+      )}
+
+      {sectionsOn && (
+        <div>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
+            <label style={{ fontSize: 13, fontWeight: 700, color: "var(--ink)" }}>Sections</label>
+            <span style={{ fontSize: 12.5, color: "var(--ink-soft)" }}>
+              Barème total : <b style={{ color: "var(--ink)", fontFamily: "var(--font-num)" }}>{sectionsBareme}</b> pts
+            </span>
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 10 }}>
+            {sections.map((sec, idx) => (
+              <div key={idx} style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <TextInput
+                  value={sec.titre}
+                  onChange={(e) => updateSection(idx, "titre", e.target.value)}
+                  placeholder={`Section ${idx + 1}`}
+                  style={{ flex: 1 }}
+                />
+                <TextInput
+                  type="number"
+                  value={sec.pointsMax}
+                  onChange={(e) => updateSection(idx, "pointsMax", e.target.value)}
+                  min={0}
+                  step={0.5}
+                  placeholder="pts"
+                  style={{ width: 72 }}
+                />
+                <button
+                  onClick={() => removeSection(idx)}
+                  disabled={sections.length <= 1}
+                  style={{ border: "1px solid var(--border)", background: "var(--surface)", borderRadius: 8,
+                    width: 32, height: 32, display: "grid", placeItems: "center", cursor: sections.length <= 1 ? "not-allowed" : "pointer",
+                    color: "var(--ink-soft)", opacity: sections.length <= 1 ? 0.4 : 1 }}>
+                  <Icon name="trash" size={14} stroke={2} />
+                </button>
+              </div>
+            ))}
+          </div>
+          <Btn kind="ghost" icon="plus" size="sm" onClick={addSection}>Ajouter une section</Btn>
+        </div>
+      )}
+    </Drawer>
+  );
+}
+
+function EvalDetail({ sub, ev, canWrite, onEdit, onDelete }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "var(--gap)" }}>
       <Card>
@@ -112,10 +357,24 @@ function EvalDetail({ sub, ev, canWrite }) {
             </div>
             <h2 style={{ font: "700 21px/1.1 var(--font-display)", margin: 0, color: "var(--ink)", letterSpacing: "-0.01em" }}>{ev.titre}</h2>
           </div>
-          <div style={{ display: "flex", gap: 18 }}>
+          <div style={{ display: "flex", gap: 18, alignItems: "flex-start" }}>
             <Meta label="Date" value={ev.date} />
             <Meta label="Barème" value={`/${ev.bareme}`} />
             <Meta label="Pondération" value={`${ev.ponderation}%`} />
+            {canWrite && (
+              <div style={{ display: "flex", gap: 7, marginLeft: 8 }}>
+                <button title="Modifier" onClick={() => onEdit(ev)}
+                  style={{ border: "1px solid var(--border)", background: "var(--surface)", borderRadius: 8,
+                    width: 34, height: 34, display: "grid", placeItems: "center", cursor: "pointer", color: "var(--ink-soft)" }}>
+                  <Icon name="edit" size={15} stroke={2} />
+                </button>
+                <button title="Supprimer" onClick={() => onDelete(ev)}
+                  style={{ border: "1px solid oklch(0.88 0.05 25)", background: "oklch(0.97 0.02 25)", borderRadius: 8,
+                    width: 34, height: 34, display: "grid", placeItems: "center", cursor: "pointer", color: "oklch(0.55 0.15 25)" }}>
+                  <Icon name="trash" size={15} stroke={2} />
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </Card>
@@ -206,9 +465,10 @@ function ThemesIA({ sub, ev }) {
 
 /* ---------- Grille d'encodage des cotes (lit/écrit l'API) ---------- */
 function GradeGrid({ ev, canWrite }) {
-  const [rows, setRows] = useState(null);       // [{studentId, prenom, nom, note}]
-  const [notes, setNotes] = useState({});       // studentId -> number|null
-  const [baseline, setBaseline] = useState({}); // dernier état enregistré
+  const [grid, setGrid] = useState(null);          // {students, sections, moyenne, bareme}
+  const [notes, setNotes] = useState({});          // studentId -> number|null  (flat)
+  const [secPts, setSecPts] = useState({});        // studentId -> {sectionId -> number|null}  (sections)
+  const [baseline, setBaseline] = useState(null);  // JSON snapshot for dirty-check
   const [moyenne, setMoyenne] = useState(null);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -216,39 +476,107 @@ function GradeGrid({ ev, canWrite }) {
 
   useEffect(() => {
     let alive = true;
-    api(`/evaluations/${ev.id}/grades`).then((grid) => {
+    api(`/evaluations/${ev.id}/grades`).then((data) => {
       if (!alive) return;
-      const m = {};
-      grid.students.forEach((s) => { m[s.studentId] = s.note; });
-      setRows(grid.students);
-      setNotes(m);
-      setBaseline(m);
-      setMoyenne(grid.moyenne);
+      const hasSections = data.sections && data.sections.length > 0;
+      if (hasSections) {
+        const sp = {};
+        data.students.forEach((s) => {
+          sp[s.studentId] = {};
+          data.sections.forEach((sec) => {
+            sp[s.studentId][sec.id] = s.sectionPoints ? (s.sectionPoints[sec.id] ?? null) : null;
+          });
+        });
+        setSecPts(sp);
+        setBaseline(JSON.stringify(sp));
+        setNotes({});
+      } else {
+        const m = {};
+        data.students.forEach((s) => { m[s.studentId] = s.note; });
+        setNotes(m);
+        setBaseline(JSON.stringify(m));
+        setSecPts({});
+      }
+      setGrid(data);
+      setMoyenne(data.moyenne);
       setSaved(false);
       setError(null);
-    }).catch(() => { if (alive) setRows([]); });
+    }).catch(() => { if (alive) setGrid({ students: [], sections: [] }); });
     return () => { alive = false; };
   }, [ev.id]);
 
-  if (!rows) return <Card><p style={{ color: "var(--ink-soft)", margin: 0 }}>Chargement des cotes…</p></Card>;
+  if (!grid) return <Card><p style={{ color: "var(--ink-soft)", margin: 0 }}>Chargement des cotes…</p></Card>;
 
-  const dirty = rows.some((s) => (notes[s.studentId] ?? null) !== (baseline[s.studentId] ?? null));
-  const vals = rows.map((s) => notes[s.studentId]).filter((v) => v != null);
-  const done = vals.length;
-  const localMoy = vals.length ? round1((vals.reduce((a, b) => a + b, 0) / vals.length / ev.bareme) * 10) : null;
+  const hasSections = grid.sections && grid.sections.length > 0;
+
+  // Dirty check
+  const currentSnap = hasSections ? JSON.stringify(secPts) : JSON.stringify(notes);
+  const dirty = currentSnap !== baseline;
+
+  // Stats affichées
+  const rows = grid.students;
+  let done = 0;
+  let localMoy = null;
+  if (hasSections) {
+    const bareme = ev.bareme || grid.bareme || 1;
+    const totals = rows.map((s) => {
+      const pts = secPts[s.studentId] || {};
+      const allNull = grid.sections.every((sec) => pts[sec.id] == null);
+      if (allNull) return null;
+      return grid.sections.reduce((acc, sec) => acc + (Number(pts[sec.id]) || 0), 0);
+    });
+    const vals = totals.filter((v) => v != null);
+    done = vals.length;
+    if (vals.length) localMoy = round1((vals.reduce((a, b) => a + b, 0) / vals.length / bareme) * 10);
+  } else {
+    const vals = rows.map((s) => notes[s.studentId]).filter((v) => v != null);
+    done = vals.length;
+    if (vals.length) localMoy = round1((vals.reduce((a, b) => a + b, 0) / vals.length / ev.bareme) * 10);
+  }
 
   function setNote(id, raw) {
     setNotes((n) => ({ ...n, [id]: raw === "" ? null : Math.min(ev.bareme, Math.max(0, Number(raw))) }));
     setSaved(false);
   }
 
+  function setSecNote(studentId, sectionId, raw) {
+    const sec = grid.sections.find((s) => s.id === sectionId);
+    const cap = sec ? sec.pointsMax : Infinity;
+    setSecPts((prev) => ({
+      ...prev,
+      [studentId]: {
+        ...(prev[studentId] || {}),
+        [sectionId]: raw === "" ? null : Math.min(cap, Math.max(0, Number(raw))),
+      },
+    }));
+    setSaved(false);
+  }
+
+  function rowTotal(studentId) {
+    const pts = secPts[studentId] || {};
+    const allNull = grid.sections.every((sec) => pts[sec.id] == null);
+    if (allNull) return null;
+    return grid.sections.reduce((acc, sec) => acc + (Number(pts[sec.id]) || 0), 0);
+  }
+
   async function save() {
     setSaving(true);
     setError(null);
     try {
-      const grades = rows.map((s) => ({ studentId: s.studentId, note: notes[s.studentId] ?? null }));
+      let grades;
+      if (hasSections) {
+        grades = rows.map((s) => ({
+          studentId: s.studentId,
+          sections: grid.sections.map((sec) => ({
+            sectionId: sec.id,
+            points: secPts[s.studentId]?.[sec.id] ?? null,
+          })),
+        }));
+      } else {
+        grades = rows.map((s) => ({ studentId: s.studentId, note: notes[s.studentId] ?? null }));
+      }
       const res = await api(`/evaluations/${ev.id}/grades`, { method: "PUT", body: JSON.stringify({ grades }) });
-      setBaseline({ ...notes });
+      setBaseline(hasSections ? JSON.stringify(secPts) : JSON.stringify(notes));
       setMoyenne(res.moyenne);
       setSaved(true);
     } catch (e) {
@@ -257,6 +585,8 @@ function GradeGrid({ ev, canWrite }) {
       setSaving(false);
     }
   }
+
+  const bareme = ev.bareme || grid.bareme || "?";
 
   return (
     <Card pad={false}>
@@ -267,26 +597,84 @@ function GradeGrid({ ev, canWrite }) {
           <span style={{ fontSize: 12.5, color: "var(--ink-soft)" }}>Moyenne&nbsp;: <b style={{ color: "var(--ink)", fontFamily: "var(--font-num)" }}>{localMoy != null ? localMoy.toFixed(1) : (moyenne != null ? moyenne.toFixed(1) : "—")}/10</b></span>
         </div>
       </div>
-      <div className="grade-scroll" style={{ maxHeight: 360, overflowY: "auto" }}>
-        {rows.map((s) => (
-          <div key={s.studentId} style={{ display: "grid", gridTemplateColumns: "1fr 130px", alignItems: "center",
-            padding: "8px 18px", borderTop: "1px solid var(--border)" }}>
-            <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
-              <Avatar student={s} size={30} />
-              <span style={{ fontSize: 13.5, fontWeight: 600, color: "var(--ink)" }}>{s.prenom} {s.nom}</span>
-            </span>
-            <span style={{ display: "flex", alignItems: "center", gap: 6, justifyContent: "flex-end" }}>
-              <input type="number" value={notes[s.studentId] ?? ""} min={0} max={ev.bareme} step={0.5} disabled={!canWrite}
-                onChange={(e) => setNote(s.studentId, e.target.value)}
-                placeholder="—"
-                style={{ width: 62, textAlign: "center", border: "1px solid var(--border)", borderRadius: 9, padding: "7px 8px",
-                  fontFamily: "var(--font-num)", fontWeight: 700, fontSize: 14, color: "var(--ink)",
-                  background: canWrite ? "var(--surface)" : "var(--surface-2)", outline: "none" }} />
-              <span style={{ fontSize: 12.5, color: "var(--ink-soft)", width: 26, fontFamily: "var(--font-num)" }}>/{ev.bareme}</span>
-            </span>
-          </div>
-        ))}
+
+      <div className="grade-scroll" style={{ maxHeight: 400, overflowX: hasSections ? "auto" : "visible", overflowY: "auto" }}>
+        {hasSections ? (
+          <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 500 }}>
+            <thead>
+              <tr style={{ borderTop: "1px solid var(--border)" }}>
+                <th style={{ textAlign: "left", padding: "7px 18px", fontSize: 12, fontWeight: 700, color: "var(--ink-soft)", background: "var(--surface-2)", width: 200 }}>Élève</th>
+                {grid.sections.map((sec) => (
+                  <th key={sec.id} style={{ textAlign: "center", padding: "7px 10px", fontSize: 12, fontWeight: 700, color: "var(--ink-soft)", background: "var(--surface-2)", whiteSpace: "nowrap" }}>
+                    {sec.titre}<br />
+                    <span style={{ fontWeight: 500, fontSize: 11 }}>/{sec.pointsMax}</span>
+                  </th>
+                ))}
+                <th style={{ textAlign: "center", padding: "7px 10px", fontSize: 12, fontWeight: 700, color: "var(--ink-soft)", background: "var(--surface-2)", whiteSpace: "nowrap" }}>
+                  Total<br /><span style={{ fontWeight: 500, fontSize: 11 }}>/{bareme}</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((s) => {
+                const total = rowTotal(s.studentId);
+                return (
+                  <tr key={s.studentId} style={{ borderTop: "1px solid var(--border)" }}>
+                    <td style={{ padding: "8px 18px" }}>
+                      <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                        <Avatar student={s} size={28} />
+                        <span style={{ fontSize: 13, fontWeight: 600, color: "var(--ink)" }}>{s.prenom} {s.nom}</span>
+                      </span>
+                    </td>
+                    {grid.sections.map((sec) => (
+                      <td key={sec.id} style={{ padding: "8px 10px", textAlign: "center" }}>
+                        <input
+                          type="number"
+                          value={secPts[s.studentId]?.[sec.id] ?? ""}
+                          min={0}
+                          max={sec.pointsMax}
+                          step={0.5}
+                          disabled={!canWrite}
+                          onChange={(e) => setSecNote(s.studentId, sec.id, e.target.value)}
+                          placeholder="—"
+                          style={{ width: 58, textAlign: "center", border: "1px solid var(--border)", borderRadius: 9, padding: "6px 6px",
+                            fontFamily: "var(--font-num)", fontWeight: 700, fontSize: 13.5, color: "var(--ink)",
+                            background: canWrite ? "var(--surface)" : "var(--surface-2)", outline: "none" }}
+                        />
+                      </td>
+                    ))}
+                    <td style={{ padding: "8px 10px", textAlign: "center" }}>
+                      <span style={{ fontFamily: "var(--font-num)", fontWeight: 700, fontSize: 14, color: total != null ? "var(--ink)" : "var(--ink-soft)" }}>
+                        {total != null ? total : "—"}
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        ) : (
+          rows.map((s) => (
+            <div key={s.studentId} style={{ display: "grid", gridTemplateColumns: "1fr 130px", alignItems: "center",
+              padding: "8px 18px", borderTop: "1px solid var(--border)" }}>
+              <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                <Avatar student={s} size={30} />
+                <span style={{ fontSize: 13.5, fontWeight: 600, color: "var(--ink)" }}>{s.prenom} {s.nom}</span>
+              </span>
+              <span style={{ display: "flex", alignItems: "center", gap: 6, justifyContent: "flex-end" }}>
+                <input type="number" value={notes[s.studentId] ?? ""} min={0} max={ev.bareme} step={0.5} disabled={!canWrite}
+                  onChange={(e) => setNote(s.studentId, e.target.value)}
+                  placeholder="—"
+                  style={{ width: 62, textAlign: "center", border: "1px solid var(--border)", borderRadius: 9, padding: "7px 8px",
+                    fontFamily: "var(--font-num)", fontWeight: 700, fontSize: 14, color: "var(--ink)",
+                    background: canWrite ? "var(--surface)" : "var(--surface-2)", outline: "none" }} />
+                <span style={{ fontSize: 12.5, color: "var(--ink-soft)", width: 26, fontFamily: "var(--font-num)" }}>/{ev.bareme}</span>
+              </span>
+            </div>
+          ))
+        )}
       </div>
+
       {canWrite ? (
         <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 12, padding: "13px 18px", borderTop: "1px solid var(--border)" }}>
           {error && <span style={{ fontSize: 12.5, color: "oklch(0.55 0.16 25)", marginRight: "auto" }}>{error}</span>}

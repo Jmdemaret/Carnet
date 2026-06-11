@@ -120,7 +120,7 @@ model Evaluation {
   type         String
   date         String
   ponderation  Int
-  bareme       Int
+  bareme       Float
   encoded      Boolean                @default(false)
   subject      Subject                @relation(fields: [subjectId], references: [id])
   klass        Klass                  @relation(fields: [klassId], references: [id])
@@ -128,6 +128,28 @@ model Evaluation {
   themes       EvaluationTheme[]
   grades       Grade[]
   competencies EvaluationCompetency[]
+  sections     EvaluationSection[]
+}
+
+model EvaluationSection {
+  id           Int        @id @default(autoincrement())
+  evaluationId Int
+  titre        String
+  pointsMax    Float
+  ordre        Int        @default(0)
+  evaluation   Evaluation @relation(fields: [evaluationId], references: [id])
+  scores       GradeSection[]
+}
+
+model GradeSection {
+  id        Int               @id @default(autoincrement())
+  gradeId   Int
+  sectionId Int
+  points    Float?
+  grade     Grade             @relation(fields: [gradeId], references: [id])
+  section   EvaluationSection @relation(fields: [sectionId], references: [id])
+
+  @@unique([gradeId, sectionId])
 }
 
 model EvaluationTheme {
@@ -138,12 +160,13 @@ model EvaluationTheme {
 }
 
 model Grade {
-  id           Int        @id @default(autoincrement())
+  id           Int            @id @default(autoincrement())
   evaluationId Int
   studentId    Int
   note         Float?
-  evaluation   Evaluation @relation(fields: [evaluationId], references: [id])
-  student      Student    @relation(fields: [studentId], references: [id])
+  evaluation   Evaluation     @relation(fields: [evaluationId], references: [id])
+  student      Student        @relation(fields: [studentId], references: [id])
+  sections     GradeSection[]
 
   @@unique([evaluationId, studentId])
 }
