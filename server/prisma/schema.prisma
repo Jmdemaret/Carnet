@@ -224,6 +224,9 @@ model Competency {
   subjectId   Int
   theme       String
   comp        String
+  domaine     String?                // activité langagière : Écouter / Lire / Parler / Écrire
+  niveau      String?                // P3 / P4 / P5 / P6
+  ordre       Int                    @default(0)
   subject     Subject                @relation(fields: [subjectId], references: [id])
   evaluations EvaluationCompetency[]
 }

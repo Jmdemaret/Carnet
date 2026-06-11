@@ -38,6 +38,7 @@ export async function evaluationRoutes(app) {
         themes: true,
         grades: { select: { note: true } },
         sections: { select: { id: true } },
+        competencies: { select: { competencyId: true } },
       },
       orderBy: [{ subjectId: "asc" }, { date: "asc" }],
     });
@@ -52,6 +53,7 @@ export async function evaluationRoutes(app) {
       encoded: e.encoded,
       subject: { id: e.subject.id, nom: e.subject.nom, abbr: e.subject.abbr, hue: e.subject.hue },
       themes: e.themes.map((t) => t.label),
+      competencyIds: e.competencies.map((c) => c.competencyId),
       saisies: e.grades.filter((g) => g.note != null).length,
       total,
       sectionsCount: e.sections.length,
@@ -121,6 +123,13 @@ export async function evaluationRoutes(app) {
         include: { sections: { orderBy: { ordre: "asc" } } },
       });
 
+      // Compétences du programme couvertes par cette évaluation
+      if (Array.isArray(body.competencyIds) && body.competencyIds.length) {
+        const ids = [...new Set(body.competencyIds.map(Number).filter(Number.isInteger))];
+        const valid = await prisma.competency.findMany({ where: { id: { in: ids }, subjectId: Number(subjectId) }, select: { id: true } });
+        if (valid.length) await prisma.evaluationCompetency.createMany({ data: valid.map((c) => ({ evaluationId: ev.id, competencyId: c.id })) });
+      }
+
       return reply.code(201).send(ev);
     }
   );
@@ -184,9 +193,17 @@ export async function evaluationRoutes(app) {
         await prisma.evaluation.update({ where: { id: evalId }, data });
       }
 
+      // Compétences couvertes : remplacement complet si `competencyIds` est fourni
+      if (body.competencyIds !== undefined) {
+        const ids = Array.isArray(body.competencyIds) ? [...new Set(body.competencyIds.map(Number).filter(Number.isInteger))] : [];
+        const valid = ids.length ? await prisma.competency.findMany({ where: { id: { in: ids }, subjectId: ev.subjectId }, select: { id: true } }) : [];
+        await prisma.evaluationCompetency.deleteMany({ where: { evaluationId: evalId } });
+        if (valid.length) await prisma.evaluationCompetency.createMany({ data: valid.map((c) => ({ evaluationId: evalId, competencyId: c.id })) });
+      }
+
       const updated = await prisma.evaluation.findUnique({
         where: { id: evalId },
-        include: { sections: { orderBy: { ordre: "asc" } } },
+        include: { sections: { orderBy: { ordre: "asc" } }, competencies: { select: { competencyId: true } } },
       });
       return updated;
     }

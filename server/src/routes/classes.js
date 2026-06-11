@@ -83,4 +83,43 @@ export async function classRoutes(app) {
     }
     return out;
   });
+
+  // Couverture du programme : pour chaque compétence d'une matière, les évaluations
+  // de cette classe qui la couvrent (visibilité des parties non encore évaluées).
+  app.get("/api/classes/:id/coverage", { preHandler: app.requireAuth }, async (request, reply) => {
+    const klassId = Number(request.params.id);
+    if (!Number.isInteger(klassId)) return reply.code(400).send({ error: "ID invalide" });
+    let subjectId = Number(request.query.subjectId);
+    if (!Number.isInteger(subjectId)) {
+      const cs = await prisma.classSubject.findFirst({ where: { klassId }, orderBy: { subjectId: "asc" } });
+      subjectId = cs?.subjectId;
+    }
+    if (!subjectId) return { subject: null, competencies: [] };
+
+    const subject = await prisma.subject.findUnique({ where: { id: subjectId } });
+    const competencies = await prisma.competency.findMany({
+      where: { subjectId },
+      orderBy: [{ niveau: "asc" }, { ordre: "asc" }, { id: "asc" }],
+    });
+    const evals = await prisma.evaluation.findMany({
+      where: { klassId, subjectId },
+      select: { id: true, titre: true, date: true, competencies: { select: { competencyId: true } } },
+    });
+
+    const byComp = new Map();
+    for (const e of evals) {
+      for (const link of e.competencies) {
+        if (!byComp.has(link.competencyId)) byComp.set(link.competencyId, []);
+        byComp.get(link.competencyId).push({ id: e.id, titre: e.titre, date: e.date });
+      }
+    }
+
+    return {
+      subject: subject ? { id: subject.id, nom: subject.nom } : null,
+      competencies: competencies.map((c) => {
+        const ce = byComp.get(c.id) || [];
+        return { id: c.id, domaine: c.domaine, niveau: c.niveau, theme: c.theme, comp: c.comp, ordre: c.ordre, evalCount: ce.length, evals: ce };
+      }),
+    };
+  });
 }
