@@ -164,6 +164,7 @@ model Grade {
   evaluationId Int
   studentId    Int
   note         Float?
+  status       String         @default("note")
   evaluation   Evaluation     @relation(fields: [evaluationId], references: [id])
   student      Student        @relation(fields: [studentId], references: [id])
   sections     GradeSection[]

@@ -15,7 +15,7 @@ async function studentSubjectResults(studentId, periodCode) {
   const results = subjects.map((subject) => {
     const subjGrades = grades
       .filter((g) => g.evaluation.subjectId === subject.id)
-      .map((g) => ({ type: g.evaluation.type, note: g.note, bareme: g.evaluation.bareme }));
+      .map((g) => ({ type: g.evaluation.type, note: g.note, bareme: g.evaluation.bareme, status: g.status }));
     const avg = subjectAverages(subjGrades, subject);
     return { subject, ...avg };
   });
