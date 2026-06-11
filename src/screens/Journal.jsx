@@ -1,4 +1,4 @@
-// Journal.jsx — Module Journal de classe. Lot 5.A horaire + 5.B séances.
+// Journal.jsx — Module Journal de classe. 5.A horaire + 5.B séances + 5.C agenda.
 import { useEffect, useState } from "react";
 import { Btn, Card, Drawer, FormField, Icon, SectionTitle, SegTabs, TextInput, iconBtn } from "../components.jsx";
 import { api } from "../api.js";
@@ -11,9 +11,14 @@ const JOURS = [
   { v: 4, court: "Jeu", long: "Jeudi" },
   { v: 5, court: "Ven", long: "Vendredi" },
 ];
+const JOURS_CAL = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
+const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
 const dayLong = (w) => (JOURS.find((j) => j.v === w) || {}).long || `Jour ${w}`;
 const dayCourt = (w) => (JOURS.find((j) => j.v === w) || {}).court || `J${w}`;
 const ddmm = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : "");
+const pad2 = (n) => String(n).padStart(2, "0");
+const isoOf = (y, m, d) => `${y}-${pad2(m)}-${pad2(d)}`;
+const isoWeekdayFE = (iso) => { const g = new Date(iso + "T00:00:00Z").getUTCDay(); return g === 0 ? 7 : g; };
 
 const selectStyle = { fontFamily: "var(--font-ui)", fontSize: 14, padding: "8px 12px", borderRadius: 10, border: "1px solid var(--border)", background: "var(--surface)", color: "var(--ink)", minWidth: 150 };
 const textareaStyle = { width: "100%", minHeight: 88, border: "1px solid var(--border)", borderRadius: 12, padding: "11px 13px", fontSize: 14, lineHeight: 1.5, color: "var(--ink)", fontFamily: "var(--font-ui)", resize: "vertical", background: "var(--surface)", outline: "none", boxSizing: "border-box" };
@@ -31,14 +36,19 @@ export function ScreenJournal({ klassId, period = "P2" }) {
   // Horaire (5.A)
   const [slots, setSlots] = useState([]);
   const [loadingSlots, setLoadingSlots] = useState(true);
-  const [edit, setEdit] = useState(null);   // { id } | { id: "new", weekday }
+  const [edit, setEdit] = useState(null);
   const [draft, setDraft] = useState(null);
 
   // Séances (5.B)
   const [items, setItems] = useState([]);
   const [loadingItems, setLoadingItems] = useState(false);
-  const [sEdit, setSEdit] = useState(null);  // l'occurrence éditée
+  const [sEdit, setSEdit] = useState(null);
   const [sDraft, setSDraft] = useState(null);
+
+  // Agenda (5.C)
+  const [ym, setYm] = useState(() => { const n = new Date(); return { y: n.getFullYear(), m: n.getMonth() + 1 }; });
+  const [agenda, setAgenda] = useState({ byDate: {} });
+  const [loadingAgenda, setLoadingAgenda] = useState(false);
 
   useEffect(() => {
     api("/classes")
@@ -49,8 +59,12 @@ export function ScreenJournal({ klassId, period = "P2" }) {
   function reloadItems() {
     if (!selId) return;
     setLoadingItems(true);
-    api(`/classes/${selId}/journal?period=${period}`)
-      .then((d) => setItems(d.items)).catch((e) => setError(e.message)).finally(() => setLoadingItems(false));
+    api(`/classes/${selId}/journal?period=${period}`).then((d) => setItems(d.items)).catch((e) => setError(e.message)).finally(() => setLoadingItems(false));
+  }
+  function reloadAgenda() {
+    if (!selId) return;
+    setLoadingAgenda(true);
+    api(`/classes/${selId}/agenda?month=${ym.y}-${pad2(ym.m)}`).then(setAgenda).catch((e) => setError(e.message)).finally(() => setLoadingAgenda(false));
   }
   useEffect(() => {
     if (!selId) return;
@@ -58,8 +72,9 @@ export function ScreenJournal({ klassId, period = "P2" }) {
     api(`/classes/${selId}/schedule`).then(setSlots).catch((e) => setError(e.message)).finally(() => setLoadingSlots(false));
   }, [selId]);
   useEffect(() => { if (tab === "seances") reloadItems(); }, [selId, period, tab]); // eslint-disable-line
+  useEffect(() => { if (tab === "agenda") reloadAgenda(); }, [selId, tab, ym.y, ym.m]); // eslint-disable-line
 
-  // ── Horaire ────────────────────────────────────────────────
+  // ── Horaire ──
   function openNew(weekday) { setEdit({ id: "new", weekday }); setDraft({ weekday, startTime: "", endTime: "" }); }
   function openEdit(slot) { setEdit({ id: slot.id }); setDraft({ weekday: slot.weekday, startTime: slot.startTime, endTime: slot.endTime || "" }); }
   async function saveSlot() {
@@ -78,7 +93,7 @@ export function ScreenJournal({ klassId, period = "P2" }) {
     catch (e) { setError(e.message); }
   }
 
-  // ── Séances ────────────────────────────────────────────────
+  // ── Séances ──
   function openSeance(item) {
     setSEdit(item);
     setSDraft({ titre: item.titre || "", contenu: item.contenu || "", devoirs: item.devoirs || "", devoirEcheance: item.devoirEcheance || "" });
@@ -87,26 +102,34 @@ export function ScreenJournal({ klassId, period = "P2" }) {
     setSaving(true); setError(null);
     try {
       await api(`/sessions`, { method: "PUT", body: JSON.stringify({
-        slotId: sEdit.slotId, date: sEdit.date,
-        titre: sDraft.titre, contenu: sDraft.contenu, devoirs: sDraft.devoirs,
-        devoirEcheance: sDraft.devoirEcheance || null,
+        slotId: sEdit.slotId, date: sEdit.date, titre: sDraft.titre, contenu: sDraft.contenu, devoirs: sDraft.devoirs, devoirEcheance: sDraft.devoirEcheance || null,
       }) });
-      setSEdit(null); reloadItems();
+      setSEdit(null);
+      if (tab === "agenda") reloadAgenda(); else reloadItems();
     } catch (e) { setError(e.message); } finally { setSaving(false); }
   }
   async function clearSeance() {
     if (!sEdit?.sessionId) { setSEdit(null); return; }
     setSaving(true); setError(null);
-    try { await api(`/sessions/${sEdit.sessionId}`, { method: "DELETE" }); setSEdit(null); reloadItems(); }
+    try { await api(`/sessions/${sEdit.sessionId}`, { method: "DELETE" }); setSEdit(null); if (tab === "agenda") reloadAgenda(); else reloadItems(); }
     catch (e) { setError(e.message); } finally { setSaving(false); }
+  }
+
+  function shiftMonth(delta) {
+    setYm(({ y, m }) => { const idx = y * 12 + (m - 1) + delta; return { y: Math.floor(idx / 12), m: (idx % 12) + 1 }; });
   }
 
   const byDay = (w) => slots.filter((s) => s.weekday === w).sort((a, b) => a.startTime.localeCompare(b.startTime));
   const horaireEmpty = !loadingSlots && slots.length === 0;
 
+  // grille du mois (agenda)
+  const daysInMonth = new Date(Date.UTC(ym.y, ym.m, 0)).getUTCDate();
+  const lead = isoWeekdayFE(isoOf(ym.y, ym.m, 1)) - 1;
+  const cells = [...Array(lead).fill(null), ...Array.from({ length: daysInMonth }, (_, i) => i + 1)];
+
   return (
     <div className="screen" style={{ maxWidth: 1080 }}>
-      <SectionTitle sub="Horaire hebdomadaire, séances et devoirs — basé sur le planning de la classe.">
+      <SectionTitle sub="Horaire hebdomadaire, séances et agenda — basé sur le planning de la classe.">
         Journal de classe
       </SectionTitle>
 
@@ -115,7 +138,7 @@ export function ScreenJournal({ klassId, period = "P2" }) {
         <select value={selId || ""} onChange={(e) => setSelId(Number(e.target.value))} style={selectStyle}>
           {classes.map((c) => <option key={c.id} value={c.id}>{c.nom}</option>)}
         </select>
-        <SegTabs tabs={[{ v: "horaire", label: "Horaire" }, { v: "seances", label: "Séances" }]} value={tab} onChange={setTab} />
+        <SegTabs tabs={[{ v: "horaire", label: "Horaire" }, { v: "seances", label: "Séances" }, { v: "agenda", label: "Agenda" }]} value={tab} onChange={setTab} />
         <div style={{ flex: 1 }} />
         {tab === "seances" && <span style={{ fontSize: 12.5, color: "var(--ink-soft)" }}>Période {period}</span>}
         {tab === "horaire" && !canWrite && <span style={{ fontSize: 12, color: "var(--ink-soft)", fontStyle: "italic" }}>Réservé aux administrateurs</span>}
@@ -184,6 +207,60 @@ export function ScreenJournal({ klassId, period = "P2" }) {
               </button>
             ))}
           </Card>
+      )}
+
+      {/* ── Onglet Agenda ── */}
+      {tab === "agenda" && (
+        <Card pad={false}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "12px 16px", borderBottom: "1px solid var(--border)" }}>
+            <button onClick={() => shiftMonth(-1)} className="btn" style={iconBtn} title="Mois précédent"><span style={{ display: "inline-flex", transform: "rotate(180deg)" }}><Icon name="chevR" size={16} stroke={2} /></span></button>
+            <span style={{ font: "700 15px/1 var(--font-display)", color: "var(--ink)", textTransform: "capitalize" }}>{MOIS[ym.m - 1]} {ym.y}</span>
+            <button onClick={() => shiftMonth(1)} className="btn" style={iconBtn} title="Mois suivant"><Icon name="chevR" size={16} stroke={2} /></button>
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", padding: "8px 10px 0", gap: 4 }}>
+            {JOURS_CAL.map((d) => <div key={d} style={{ textAlign: "center", fontSize: 11, fontWeight: 700, color: "var(--ink-soft)", paddingBottom: 4 }}>{d}</div>)}
+          </div>
+          {loadingAgenda ? <p style={{ padding: 18, margin: 0, color: "var(--ink-soft)" }}>Chargement…</p> : (
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 4, padding: "0 10px 10px" }}>
+              {cells.map((d, i) => {
+                if (d == null) return <div key={`b${i}`} />;
+                const iso = isoOf(ym.y, ym.m, d);
+                const wd = isoWeekdayFE(iso);
+                const data = agenda.byDate?.[iso];
+                const weekend = wd >= 6;
+                return (
+                  <div key={iso} style={{ minHeight: 92, border: "1px solid var(--border)", borderRadius: 10, padding: 6, background: weekend ? "var(--surface-2)" : "var(--surface)", display: "flex", flexDirection: "column", gap: 3, overflow: "hidden" }}>
+                    <div style={{ fontSize: 11.5, fontWeight: 700, color: weekend ? "var(--ink-soft)" : "var(--ink)", textAlign: "right" }}>{d}</div>
+                    {data?.seances?.map((s, k) => (
+                      <button key={`s${k}`} onClick={() => openSeance({ ...s, weekday: wd, date: iso })} title={s.titre || "Séance à compléter"}
+                        style={{ display: "flex", alignItems: "center", gap: 4, border: "none", cursor: "pointer", background: s.filled ? "oklch(0.95 0.04 150)" : "var(--surface-2)", borderRadius: 6, padding: "2px 5px", textAlign: "left", width: "100%", fontFamily: "var(--font-ui)" }}>
+                        <span style={{ width: 6, height: 6, borderRadius: "50%", flex: "none", background: s.filled ? "oklch(0.6 0.13 150)" : "var(--border)" }} />
+                        <span style={{ fontSize: 10.5, color: "var(--ink)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{s.titre || s.startTime}</span>
+                      </button>
+                    ))}
+                    {data?.evaluations?.map((e, k) => (
+                      <span key={`e${k}`} title={`${e.titre} (${e.type})`} style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 10.5, color: "var(--ink-soft)", overflow: "hidden" }}>
+                        <span style={{ width: 6, height: 6, borderRadius: 2, flex: "none", background: `oklch(0.6 0.13 ${e.hue})` }} />
+                        <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{e.abbr} · {e.type === "cert" ? "certif." : "form."}</span>
+                      </span>
+                    ))}
+                    {data?.devoirs?.length > 0 && (
+                      <span title={data.devoirs.map((x) => x.devoirs).join("\n")} style={{ display: "inline-flex", alignItems: "center", gap: 3, fontSize: 10, fontWeight: 700, color: "oklch(0.45 0.13 285)" }}>
+                        <Icon name="doc" size={11} />{data.devoirs.length} devoir{data.devoirs.length > 1 ? "s" : ""}
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          <div style={{ display: "flex", gap: 16, flexWrap: "wrap", padding: "10px 16px", borderTop: "1px solid var(--border)", fontSize: 11.5, color: "var(--ink-soft)" }}>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><span style={{ width: 8, height: 8, borderRadius: "50%", background: "oklch(0.6 0.13 150)" }} />Séance complétée</span>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><span style={{ width: 8, height: 8, borderRadius: "50%", background: "var(--border)" }} />Séance à compléter</span>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><span style={{ width: 8, height: 8, borderRadius: 2, background: "oklch(0.6 0.13 255)" }} />Évaluation</span>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><Icon name="doc" size={12} />Devoirs à rendre</span>
+          </div>
+        </Card>
       )}
 
       {/* Drawer horaire */}
