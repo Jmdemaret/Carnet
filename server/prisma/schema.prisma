@@ -1,0 +1,191 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Period {
+  id            Int          @id @default(autoincrement())
+  code          String       @unique
+  label         String
+  debut         DateTime
+  fin           DateTime
+  courante      Boolean      @default(false)
+  anneeScolaire String
+  evaluations   Evaluation[]
+}
+
+model Subject {
+  id           Int             @id @default(autoincrement())
+  nom          String
+  abbr         String
+  hue          Int
+  pondForm     Int
+  pondCert     Int
+  active       Boolean         @default(true)
+  classes      ClassSubject[]
+  evaluations  Evaluation[]
+  competencies Competency[]
+  behavior     BehaviorEntry[]
+}
+
+model User {
+  id           Int     @id @default(autoincrement())
+  nom          String
+  email        String  @unique
+  passwordHash String
+  role         String
+  scope        String
+  actif        Boolean @default(true)
+  classes      Klass[]
+}
+
+model Klass {
+  id            Int            @id @default(autoincrement())
+  nom           String
+  niveau        String
+  titulaireId   Int?
+  titulaire     User?          @relation(fields: [titulaireId], references: [id])
+  anneeScolaire String
+  active        Boolean        @default(true)
+  subjects      ClassSubject[]
+  students      Student[]
+  evaluations   Evaluation[]
+}
+
+model ClassSubject {
+  id        Int     @id @default(autoincrement())
+  klassId   Int
+  subjectId Int
+  klass     Klass   @relation(fields: [klassId], references: [id])
+  subject   Subject @relation(fields: [subjectId], references: [id])
+
+  @@unique([klassId, subjectId])
+}
+
+model Student {
+  id       Int              @id @default(autoincrement())
+  prenom   String
+  nom      String
+  klassId  Int
+  klass    Klass            @relation(fields: [klassId], references: [id])
+  style    String
+  comp     Float
+  part     Float
+  focus    Boolean          @default(false)
+  risk     Boolean          @default(false)
+  troubles StudentTrouble[]
+  grades   Grade[]
+  behavior BehaviorEntry[]
+  messages ParentMessage[]
+}
+
+model Trouble {
+  code     String           @id
+  label    String
+  students StudentTrouble[]
+}
+
+model StudentTrouble {
+  id          Int     @id @default(autoincrement())
+  studentId   Int
+  troubleCode String
+  student     Student @relation(fields: [studentId], references: [id])
+  trouble     Trouble @relation(fields: [troubleCode], references: [code])
+
+  @@unique([studentId, troubleCode])
+}
+
+model Style {
+  id    Int    @id @default(autoincrement())
+  label String @unique
+}
+
+model Evaluation {
+  id           Int                    @id @default(autoincrement())
+  subjectId    Int
+  klassId      Int
+  periodId     Int
+  titre        String
+  type         String
+  date         String
+  ponderation  Int
+  bareme       Int
+  encoded      Boolean                @default(false)
+  subject      Subject                @relation(fields: [subjectId], references: [id])
+  klass        Klass                  @relation(fields: [klassId], references: [id])
+  period       Period                 @relation(fields: [periodId], references: [id])
+  themes       EvaluationTheme[]
+  grades       Grade[]
+  competencies EvaluationCompetency[]
+}
+
+model EvaluationTheme {
+  id           Int        @id @default(autoincrement())
+  evaluationId Int
+  label        String
+  evaluation   Evaluation @relation(fields: [evaluationId], references: [id])
+}
+
+model Grade {
+  id           Int        @id @default(autoincrement())
+  evaluationId Int
+  studentId    Int
+  note         Float?
+  evaluation   Evaluation @relation(fields: [evaluationId], references: [id])
+  student      Student    @relation(fields: [studentId], references: [id])
+
+  @@unique([evaluationId, studentId])
+}
+
+model BehaviorMotif {
+  id       Int    @id @default(autoincrement())
+  category String
+  label    String
+}
+
+model BehaviorEntry {
+  id        Int      @id @default(autoincrement())
+  studentId Int
+  date      String
+  type      String
+  motif     String
+  subjectId Int?
+  note      String
+  student   Student  @relation(fields: [studentId], references: [id])
+  subject   Subject? @relation(fields: [subjectId], references: [id])
+}
+
+model Competency {
+  id          Int                    @id @default(autoincrement())
+  subjectId   Int
+  theme       String
+  comp        String
+  subject     Subject                @relation(fields: [subjectId], references: [id])
+  evaluations EvaluationCompetency[]
+}
+
+model EvaluationCompetency {
+  id           Int        @id @default(autoincrement())
+  evaluationId Int
+  competencyId Int
+  evaluation   Evaluation @relation(fields: [evaluationId], references: [id])
+  competency   Competency @relation(fields: [competencyId], references: [id])
+
+  @@unique([evaluationId, competencyId])
+}
+
+model ParentMessage {
+  id        Int      @id @default(autoincrement())
+  studentId Int?
+  canal     String
+  date      String
+  titre     String
+  lu        Boolean  @default(false)
+  direction String
+  broadcast Boolean  @default(false)
+  student   Student? @relation(fields: [studentId], references: [id])
+}

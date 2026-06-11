@@ -1,25 +1,41 @@
 // Dashboard.jsx — Tableau de bord classe.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AIChip, Avatar, Bar, Card, Cote, Icon, SegTabs, StatCard, Tend } from "../components.jsx";
-import { STUDENTS, fullName, round1 } from "../data.js";
+import { api } from "../api.js";
 
-export function ScreenDashboard({ period, onOpenEleve }) {
-  const moyClasse = round1(STUDENTS.reduce((a, s) => a + s.moy, 0) / STUDENTS.length);
-  const enDiff = STUDENTS.filter((s) => s.moy < 6).length;
+function round1(x) { return Math.round(x * 10) / 10; }
+
+export function ScreenDashboard({ period, klassId, onOpenEleve }) {
+  const [students, setStudents] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [sort, setSort] = useState("alpha");
 
-  const sorted = [...STUDENTS].sort((a, b) =>
-    sort === "alpha" ? a.n.localeCompare(b.n) :
+  useEffect(() => {
+    if (!klassId) return;
+    setLoading(true);
+    api(`/classes/${klassId}/students?period=${period}`)
+      .then((rows) => setStudents(rows))
+      .catch(() => setStudents([]))
+      .finally(() => setLoading(false));
+  }, [klassId, period]);
+
+  const moyClasse = students.length ? round1(students.reduce((a, s) => a + s.moy, 0) / students.length) : 0;
+  const enDiff = students.filter((s) => s.moy < 6).length;
+
+  const sorted = [...students].sort((a, b) =>
+    sort === "alpha" ? a.nom.localeCompare(b.nom) :
     sort === "moy" ? a.moy - b.moy : b.comp - a.comp);
 
-  const aRisque = STUDENTS.filter((s) => s.risk || s.moy < 6).sort((a, b) => a.moy - b.moy);
+  const aRisque = students.filter((s) => s.risk || s.moy < 6).sort((a, b) => a.moy - b.moy);
+
+  if (loading) return <div className="screen"><p style={{ color: "var(--ink-soft)" }}>Chargement…</p></div>;
 
   return (
     <div className="screen">
       {/* Stats */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "var(--gap)", marginBottom: "var(--gap)" }}>
         <StatCard label="Moyenne de classe" value={moyClasse.toFixed(1)} unit="/10" icon="chart"
-          foot={<span style={{ color: "var(--ink-soft)" }}>Période {period} · 18 élèves</span>} />
+          foot={<span style={{ color: "var(--ink-soft)" }}>Période {period} · {students.length} élèves</span>} />
         <StatCard label="Élèves en difficulté" value={enDiff} tone="oklch(0.55 0.16 25)" icon="alert"
           foot={<span style={{ color: "oklch(0.55 0.16 25)", fontWeight: 600 }}>Seuil &lt; 6,0/10</span>} />
         <StatCard label="Évaluations encodées" value="14" unit="/ 19" tone="oklch(0.5 0.13 230)" icon="clipboard"
@@ -51,7 +67,7 @@ export function ScreenDashboard({ period, onOpenEleve }) {
                   <Avatar student={s} size={34} />
                   <span style={{ minWidth: 0 }}>
                     <span style={{ display: "flex", alignItems: "center", gap: 7 }}>
-                      <span style={{ fontWeight: 600, color: "var(--ink)", fontSize: 14 }}>{fullName(s)}</span>
+                      <span style={{ fontWeight: 600, color: "var(--ink)", fontSize: 14 }}>{s.prenom} {s.nom}</span>
                       {s.amenagements.length > 0 && <Icon name="lock" size={12} stroke={2} style={{ color: "oklch(0.6 0.09 300)" }} />}
                     </span>
                     <span style={{ fontSize: 12, color: "var(--ink-soft)" }}>{s.style}</span>
@@ -86,7 +102,7 @@ export function ScreenDashboard({ period, onOpenEleve }) {
                   padding: "9px 11px", cursor: "pointer", textAlign: "left", fontFamily: "var(--font-ui)" }}>
                   <Avatar student={s} size={32} />
                   <span style={{ flex: 1, minWidth: 0 }}>
-                    <span style={{ fontWeight: 600, fontSize: 13.5, color: "var(--ink)", display: "block" }}>{fullName(s)}</span>
+                    <span style={{ fontWeight: 600, fontSize: 13.5, color: "var(--ink)", display: "block" }}>{s.prenom} {s.nom}</span>
                     <span style={{ fontSize: 11.5, color: "oklch(0.55 0.16 25)" }}>
                       {s.tend < -0.4 ? "Baisse marquée" : "Sous le seuil"} · {s.amenagements.length ? "aménagements" : "participation faible"}
                     </span>

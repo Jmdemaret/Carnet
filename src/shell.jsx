@@ -16,7 +16,7 @@ const NAV2 = [
   { id: "admin",    label: "Administration", icon: "settings" },
 ];
 
-export function Sidebar({ route, onNav, collapsed }) {
+export function Sidebar({ route, onNav, collapsed, user, onLogout }) {
   const item = (n) => {
     const active = route === n.id;
     return (
@@ -50,14 +50,17 @@ export function Sidebar({ route, onNav, collapsed }) {
       {NAV2.map(item)}
       <div style={{ flex: 1 }} />
       {!collapsed && (
-        <div style={{ background: "var(--surface-2)", borderRadius: 12, padding: "12px 13px", display: "flex", gap: 10, alignItems: "center" }}>
-          <div style={{ width: 36, height: 36, borderRadius: "50%", background: "oklch(0.9 0.05 255)", color: "oklch(0.4 0.11 255)",
-            display: "grid", placeItems: "center", fontWeight: 700, fontSize: 13, flex: "none" }}>CL</div>
-          <div style={{ lineHeight: 1.2, overflow: "hidden" }}>
-            <div style={{ fontSize: 13, fontWeight: 700, color: "var(--ink)" }}>C. Lambert</div>
-            <div style={{ fontSize: 11.5, color: "var(--ink-soft)", whiteSpace: "nowrap" }}>Titulaire · 3e B</div>
+        <>
+          <div style={{ background: "var(--surface-2)", borderRadius: 12, padding: "12px 13px", display: "flex", gap: 10, alignItems: "center" }}>
+            <div style={{ width: 36, height: 36, borderRadius: "50%", background: "oklch(0.9 0.05 255)", color: "oklch(0.4 0.11 255)",
+              display: "grid", placeItems: "center", fontWeight: 700, fontSize: 13, flex: "none" }}>CL</div>
+            <div style={{ lineHeight: 1.2, overflow: "hidden" }}>
+              <div style={{ fontSize: 13, fontWeight: 700, color: "var(--ink)" }}>{user ? user.nom : "Utilisateur"}</div>
+              <div style={{ fontSize: 11.5, color: "var(--ink-soft)", whiteSpace: "nowrap" }}>{user ? user.scope : ""}</div>
+            </div>
           </div>
-        </div>
+          {onLogout && <button onClick={onLogout} className="btn" style={{ marginTop: 8, width: "100%", border: "1px solid var(--border)", background: "var(--surface)", borderRadius: 9, padding: "7px", fontSize: 12.5, fontWeight: 600, color: "var(--ink-soft)", cursor: "pointer", fontFamily: "var(--font-ui)" }}>Déconnexion</button>}
+        </>
       )}
     </aside>
   );
