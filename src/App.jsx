@@ -1,0 +1,106 @@
+// App.jsx — Routing, état global, thème (direction visuelle « Atelier » validée).
+import { useState } from "react";
+import { Sidebar, TopBar } from "./shell.jsx";
+import { STUDENTS, fullName } from "./data.js";
+import { ScreenDashboard } from "./screens/Dashboard.jsx";
+import { ScreenEleves } from "./screens/Eleves.jsx";
+import { ScreenEleve } from "./screens/Eleve.jsx";
+import { ScreenEvaluations } from "./screens/Evaluations.jsx";
+import { ScreenInjection } from "./screens/Injection.jsx";
+import { ScreenAnalyse } from "./screens/Analyse.jsx";
+import { ScreenProgramme } from "./screens/Programme.jsx";
+import { ScreenParents } from "./screens/Parents.jsx";
+import { ScreenAdmin } from "./screens/Admin.jsx";
+import { ScreenBulletin } from "./screens/Bulletin.jsx";
+
+// Thème retenu lors de la phase de design (direction « Atelier ») :
+// bleu institutionnel, Bricolage Grotesque + Hanken Grotesque, densité regular,
+// coins arrondis 14px, cotes colorées.
+const THEME = {
+  primary: "#2f6bd6",
+  radius: 14,
+  tint: "0.99 0.006 255",
+  shadow: "0 1px 2px rgba(20,30,60,.05)",
+  fontDisplay: "'Bricolage Grotesque'",
+  fontUi: "'Hanken Grotesque'",
+  pad: 18, gap: 18, base: 15.5, h2: 18,
+};
+
+export default function App() {
+  const [route, setRoute] = useState("dashboard");
+  const [eleve, setEleve] = useState(STUDENTS.find((s) => s.focus) || STUDENTS[0]);
+  const [period, setPeriod] = useState("P2");
+  const [collapsed, setCollapsed] = useState(false);
+
+  const vars = {
+    "--primary": THEME.primary,
+    "--on-primary": "#ffffff",
+    "--primary-soft": `color-mix(in srgb, ${THEME.primary} 13%, #ffffff)`,
+    "--primary-ink": `color-mix(in srgb, ${THEME.primary} 72%, #111418)`,
+    "--primary-shadow": `color-mix(in srgb, ${THEME.primary} 35%, transparent)`,
+    "--ai-ink": "oklch(0.5 0.18 295)",
+    "--ai-soft": "oklch(0.95 0.04 295)",
+    "--ai-border": "oklch(0.9 0.05 295)",
+    "--ai-bg": "oklch(0.985 0.012 295)",
+    "--bg": `oklch(${THEME.tint})`,
+    "--surface": "#ffffff",
+    "--surface-2": "oklch(0.965 0.006 255)",
+    "--border": "oklch(0.92 0.006 255)",
+    "--ink": "oklch(0.26 0.02 260)",
+    "--ink-soft": "oklch(0.55 0.015 260)",
+    "--radius": THEME.radius + "px",
+    "--card-pad": THEME.pad + "px",
+    "--gap": THEME.gap + "px",
+    "--h2": THEME.h2 + "px",
+    "--font-display": `${THEME.fontDisplay}, system-ui, sans-serif`,
+    "--font-ui": `${THEME.fontUi}, system-ui, sans-serif`,
+    "--font-num": "'Spline Sans Mono', ui-monospace, monospace",
+    "--card-shadow": THEME.shadow,
+    fontSize: THEME.base + "px",
+    fontFamily: "var(--font-ui)",
+    color: "var(--ink)",
+    background: "var(--bg)",
+  };
+
+  const titles = {
+    dashboard: { t: "Tableau de bord", c: "Classe 3e B" },
+    eleves: { t: "Élèves", c: "Classe 3e B" },
+    eleve: { t: fullName(eleve), c: "Élèves · 3e B" },
+    evals: { t: "Évaluations", c: "Classe 3e B" },
+    injection: { t: "Injection des évaluations", c: "Import IA" },
+    analyse: { t: "Analyse", c: "Classe 3e B" },
+    programme: { t: "Programme & couverture", c: "Classe 3e B" },
+    parents: { t: "Communication parents", c: "Classe 3e B" },
+    admin: { t: "Administration", c: "Établissement" },
+    bulletins: { t: "Bulletins", c: "Classe 3e B · Période " + period },
+  };
+  const head = titles[route] || { t: route, c: "3e B" };
+
+  function openEleve(s) { setEleve(s); setRoute("eleve"); }
+
+  return (
+    <div style={{ ...vars, height: "100vh", display: "flex", overflow: "hidden" }}>
+      <div className="no-print" style={{ display: "flex", height: "100%" }}>
+        <Sidebar route={route === "eleve" ? "eleves" : route} onNav={setRoute} collapsed={collapsed} />
+      </div>
+      <div style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0, height: "100%" }}>
+        <div className="no-print">
+          <TopBar period={period} onPeriod={setPeriod} onToggleNav={() => setCollapsed((c) => !c)}
+            title={head.t} crumb={head.c} />
+        </div>
+        <main className="main-scroll" style={{ flex: 1, overflowY: "auto", padding: "var(--gap)" }}>
+          {route === "dashboard" && <ScreenDashboard period={period} onOpenEleve={openEleve} />}
+          {route === "eleves" && <ScreenEleves onOpenEleve={openEleve} />}
+          {route === "eleve" && <ScreenEleve student={eleve} period={period} />}
+          {route === "evals" && <ScreenEvaluations period={period} />}
+          {route === "injection" && <ScreenInjection />}
+          {route === "analyse" && <ScreenAnalyse period={period} onOpenEleve={openEleve} />}
+          {route === "programme" && <ScreenProgramme period={period} />}
+          {route === "parents" && <ScreenParents />}
+          {route === "admin" && <ScreenAdmin />}
+          {route === "bulletins" && <ScreenBulletin period={period} />}
+        </main>
+      </div>
+    </div>
+  );
+}

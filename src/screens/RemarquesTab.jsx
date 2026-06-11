@@ -1,0 +1,107 @@
+// RemarquesTab.jsx — Onglet "Remarques" avec assistant IA (propose → valider).
+import { useState } from "react";
+import { AIChip, Btn, Card, Icon, SubjectDot } from "../components.jsx";
+import { TROUBLES } from "../data.js";
+
+export function RemarquesTab({ student, results }) {
+  const weakest = [...results].sort((a, b) => a.pondere - b.pondere)[0];
+  const best = [...results].sort((a, b) => b.pondere - a.pondere)[0];
+
+  const draft =
+    `${student.p} fournit un travail ${student.moy >= 7 ? "régulier et solide" : student.moy >= 6 ? "globalement satisfaisant" : "irrégulier"} sur la période. ` +
+    `Les résultats en ${best.sub.nom.toLowerCase()} sont encourageants${student.moy < 6 ? ", mais " + weakest.sub.nom.toLowerCase() + " reste fragile et demande un soutien ciblé" : ""}. ` +
+    `${student.amenagements.length ? "Les aménagements prévus sont mis en place et portent leurs fruits. " : ""}` +
+    `Je l'encourage à ${student.part < 3.2 ? "participer davantage à l'oral" : "poursuivre ses efforts"} au cours de la prochaine période.`;
+
+  const [state, setState] = useState("empty"); // empty | loading | ready | validated
+  const [text, setText] = useState("");
+
+  function generate() {
+    setState("loading");
+    setTimeout(() => { setText(draft); setState("ready"); }, 1100);
+  }
+
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) 280px", gap: "var(--gap)", alignItems: "start" }} className="dash-grid">
+      <Card>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14, flexWrap: "wrap", gap: 8 }}>
+          <h3 style={{ font: "700 16px/1 var(--font-display)", margin: 0, color: "var(--ink)" }}>Remarque générale — bulletin P2</h3>
+          {state === "validated"
+            ? <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5, fontWeight: 700, color: "oklch(0.5 0.13 150)" }}><Icon name="check" size={15} stroke={2.4} />Validée</span>
+            : <AIChip>Rédaction assistée</AIChip>}
+        </div>
+
+        {state === "empty" && (
+          <div style={{ border: "1.5px dashed var(--border)", borderRadius: 12, padding: "30px 24px", textAlign: "center" }}>
+            <div style={{ width: 46, height: 46, borderRadius: 12, background: "var(--ai-soft)", color: "var(--ai-ink)",
+              display: "grid", placeItems: "center", margin: "0 auto 13px" }}><Icon name="sparkle" size={22} stroke={2} /></div>
+            <p style={{ fontSize: 14, color: "var(--ink)", fontWeight: 600, margin: "0 0 4px" }}>Générer une proposition de remarque</p>
+            <p style={{ fontSize: 13, color: "var(--ink-soft)", margin: "0 0 16px", maxWidth: 380, marginInline: "auto" }}>
+              L'assistant s'appuie sur les cotes, la tendance, le comportement et les aménagements. Vous gardez la main : <b>rien n'est publié sans votre validation.</b>
+            </p>
+            <Btn kind="ai" icon="sparkle" onClick={generate}>Proposer une remarque</Btn>
+          </div>
+        )}
+
+        {state === "loading" && (
+          <div style={{ padding: "34px 0", textAlign: "center", color: "var(--ink-soft)" }}>
+            <div className="spinner" style={{ width: 26, height: 26, border: "3px solid var(--ai-border)", borderTopColor: "var(--ai-ink)",
+              borderRadius: "50%", margin: "0 auto 12px", animation: "spin .8s linear infinite" }} />
+            <span style={{ fontSize: 13.5 }}>Analyse des résultats de {student.p}…</span>
+          </div>
+        )}
+
+        {(state === "ready" || state === "validated") && (
+          <div>
+            <textarea value={text} onChange={(e) => { setText(e.target.value); if (state === "validated") setState("ready"); }}
+              style={{ width: "100%", minHeight: 132, border: "1px solid var(--border)", borderRadius: 12, padding: "13px 15px",
+                fontSize: 14.5, lineHeight: 1.6, color: "var(--ink)", fontFamily: "var(--font-ui)", resize: "vertical",
+                background: "var(--surface)", outline: "none", boxSizing: "border-box" }} />
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 12, flexWrap: "wrap", gap: 8 }}>
+              <span style={{ fontSize: 12, color: "var(--ink-soft)" }}>
+                {state === "ready" ? "Proposition générée — relisez et ajustez avant de valider." : "Enregistrée dans le bulletin."}
+              </span>
+              <div style={{ display: "flex", gap: 8 }}>
+                <Btn kind="ghost" icon="sparkle" size="sm" onClick={generate}>Reformuler</Btn>
+                <Btn kind="primary" icon="check" size="sm" onClick={() => setState("validated")}>Valider la remarque</Btn>
+              </div>
+            </div>
+          </div>
+        )}
+      </Card>
+
+      <div style={{ display: "flex", flexDirection: "column", gap: "var(--gap)" }}>
+        <Card style={{ background: "var(--surface-2)", border: "none" }}>
+          <div style={{ fontSize: 12, fontWeight: 700, color: "var(--ink-soft)", textTransform: "uppercase", letterSpacing: 0.4, marginBottom: 11 }}>Éléments pris en compte</div>
+          <Insight label="Point fort" value={best.sub.nom} tone="150" />
+          <Insight label="Point d'attention" value={weakest.sub.nom} tone="25" />
+          <Insight label="Participation" value={student.part >= 3.5 ? "Bonne" : student.part >= 3 ? "Moyenne" : "Faible"} tone="230" />
+          {student.amenagements.length > 0 && <Insight label="Aménagements" value={student.amenagements.map((a) => TROUBLES[a].code).join(", ")} tone="300" />}
+        </Card>
+        <Card>
+          <div style={{ fontSize: 12, fontWeight: 700, color: "var(--ink-soft)", textTransform: "uppercase", letterSpacing: 0.4, marginBottom: 10 }}>Remarques par matière</div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            {results.slice(0, 4).map((r) => (
+              <div key={r.sub.id} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13 }}>
+                <SubjectDot sub={r.sub} /><span style={{ flex: 1, color: "var(--ink)" }}>{r.sub.nom}</span>
+                <span style={{ fontSize: 11.5, color: r.pondere < 6 ? "oklch(0.55 0.16 25)" : "var(--ink-soft)" }}>
+                  {r.pondere < 6 ? "à compléter" : "ok"}
+                </span>
+              </div>
+            ))}
+          </div>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+function Insight({ label, value, tone }) {
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 9 }}>
+      <span style={{ width: 8, height: 8, borderRadius: 3, background: `oklch(0.6 0.13 ${tone})`, flex: "none" }} />
+      <span style={{ fontSize: 13, color: "var(--ink-soft)", flex: 1 }}>{label}</span>
+      <span style={{ fontSize: 13, fontWeight: 600, color: "var(--ink)", textAlign: "right" }}>{value}</span>
+    </div>
+  );
+}
