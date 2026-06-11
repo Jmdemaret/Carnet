@@ -9,7 +9,7 @@ function staffInitials(nom) { return nom.split(" ").map((w) => w[0]).join("").sl
 
 /* ============ Classes & cours ============ */
 export function AdminClasses() {
-  const canWrite = useAuth().user?.role === "direction";
+  const canWrite = useAuth().user?.isAdmin;
   const [classes, setClasses] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -53,7 +53,7 @@ export function AdminClasses() {
         </div>
         {canWrite
           ? <Btn kind="primary" size="sm" icon="plus" onClick={() => setAdd(true)}>Nouvelle classe</Btn>
-          : <span style={{ fontSize: 12, color: "var(--ink-soft)", fontStyle: "italic" }}>Réservé à la direction</span>}
+          : <span style={{ fontSize: 12, color: "var(--ink-soft)", fontStyle: "italic" }}>Réservé aux administrateurs</span>}
       </div>
       {error && <div style={{ marginBottom: 10, color: "oklch(0.52 0.16 25)", fontSize: 13 }}>{error}</div>}
       {loading && <p style={{ color: "var(--ink-soft)", fontSize: 13.5 }}>Chargement…</p>}
@@ -107,7 +107,7 @@ export function AdminClasses() {
 
 /* ============ Référentiel de compétences ============ */
 export function AdminReferentiel() {
-  const canWrite = useAuth().user?.role === "direction";
+  const canWrite = useAuth().user?.isAdmin;
   const [subjects, setSubjects] = useState([]);
   const [subId, setSubId] = useState(null);
   const [comps, setComps] = useState([]);
@@ -178,7 +178,7 @@ export function AdminReferentiel() {
         </div>
         {canWrite
           ? <Btn kind="primary" size="sm" icon="plus" onClick={() => setAdd(true)}>Ajouter une compétence</Btn>
-          : <span style={{ fontSize: 12, color: "var(--ink-soft)", fontStyle: "italic" }}>Réservé à la direction</span>}
+          : <span style={{ fontSize: 12, color: "var(--ink-soft)", fontStyle: "italic" }}>Réservé aux administrateurs</span>}
       </div>
       {error && <div style={{ marginBottom: 10, color: "oklch(0.52 0.16 25)", fontSize: 13 }}>{error}</div>}
       {loadingSubs && <p style={{ color: "var(--ink-soft)", fontSize: 13.5 }}>Chargement…</p>}
@@ -215,7 +215,7 @@ export function AdminReferentiel() {
 
 /* ============ Motifs de comportement ============ */
 export function AdminMotifs() {
-  const canWrite = useAuth().user?.role === "direction";
+  const canWrite = useAuth().user?.isAdmin;
   const [motifs, setMotifs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -260,7 +260,7 @@ export function AdminMotifs() {
     <div style={{ display: "flex", flexDirection: "column", gap: "var(--gap)" }}>
       <p style={{ fontSize: 12.5, color: "var(--ink-soft)", margin: 0 }}>
         Motifs proposés dans le journal de classe lors de l'ajout d'une note de comportement.
-        {!canWrite && <span style={{ marginLeft: 10, fontStyle: "italic" }}>Réservé à la direction</span>}
+        {!canWrite && <span style={{ marginLeft: 10, fontStyle: "italic" }}>Réservé aux administrateurs</span>}
       </p>
       {error && <div style={{ color: "oklch(0.52 0.16 25)", fontSize: 13 }}>{error}</div>}
       {loading && <p style={{ color: "var(--ink-soft)", fontSize: 13.5 }}>Chargement…</p>}
@@ -296,7 +296,7 @@ export function AdminMotifs() {
 
 /* ============ Profils & aménagements ============ */
 export function AdminProfils() {
-  const canWrite = useAuth().user?.role === "direction";
+  const canWrite = useAuth().user?.isAdmin;
   const [styles, setStyles] = useState([]);
   const [troubles, setTroubles] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -344,7 +344,7 @@ export function AdminProfils() {
           <h3 style={{ font: "700 16px/1 var(--font-display)", margin: 0, color: "var(--ink)" }}>Styles d'élève</h3>
           {canWrite
             ? <Btn kind="soft" size="sm" icon="plus" onClick={() => { setAdding(true); setVal(""); }}>Style</Btn>
-            : <span style={{ fontSize: 12, color: "var(--ink-soft)", fontStyle: "italic" }}>Réservé à la direction</span>}
+            : <span style={{ fontSize: 12, color: "var(--ink-soft)", fontStyle: "italic" }}>Réservé aux administrateurs</span>}
         </div>
         <p style={{ fontSize: 12.5, color: "var(--ink-soft)", margin: "0 0 13px" }}>Profils d'apprentissage prédéfinis, attribuables à chaque élève.</p>
         {error && <div style={{ marginBottom: 8, color: "oklch(0.52 0.16 25)", fontSize: 13 }}>{error}</div>}
@@ -385,7 +385,7 @@ export function AdminProfils() {
 
 /* ============ Utilisateurs & rôles ============ */
 export function AdminUsers() {
-  const canWrite = useAuth().user?.role === "direction";
+  const canWrite = useAuth().user?.isAdmin;
   const [staff, setStaff] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -451,7 +451,7 @@ export function AdminUsers() {
           </div>
           {canWrite
             ? <Btn kind="primary" size="sm" icon="plus" onClick={() => setAdd(true)}>Inviter</Btn>
-            : <span style={{ fontSize: 12, color: "var(--ink-soft)", fontStyle: "italic" }}>Réservé à la direction</span>}
+            : <span style={{ fontSize: 12, color: "var(--ink-soft)", fontStyle: "italic" }}>Réservé aux administrateurs</span>}
         </div>
         {error && <div style={{ padding: "0 18px 8px", color: "oklch(0.52 0.16 25)", fontSize: 13 }}>{error}</div>}
         {loading && <p style={{ padding: "18px", margin: 0, color: "var(--ink-soft)", fontSize: 13.5 }}>Chargement…</p>}

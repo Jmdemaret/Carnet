@@ -169,14 +169,11 @@ function AmenagementsTab({ amenagements }) {
   };
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "var(--gap)" }}>
-      <Card style={{ display: "flex", alignItems: "flex-start", gap: 12, borderColor: "oklch(0.88 0.04 300)", background: "oklch(0.985 0.012 300)" }}>
-        <span style={{ color: "oklch(0.5 0.1 300)", marginTop: 1 }}><Icon name="lock" size={18} stroke={2} /></span>
-        <div>
-          <div style={{ fontWeight: 700, fontSize: 13.5, color: "var(--ink)" }}>Données sensibles — accès restreint (RGPD)</div>
-          <p style={{ fontSize: 12.5, color: "var(--ink-soft)", margin: "3px 0 0" }}>
-            Visibles uniquement par l'équipe éducative concernée. Consultation tracée. Non communiquées aux parents sans accord.
-          </p>
-        </div>
+      <Card>
+        <div style={{ fontWeight: 700, fontSize: 13.5, color: "var(--ink)", marginBottom: 4 }}>Aménagements</div>
+        <p style={{ fontSize: 12.5, color: "var(--ink-soft)", margin: 0 }}>
+          Communiqués par la direction — information en lecture seule. La gestion RGPD (consentement, autorisation de divulgation) est assurée par la direction.
+        </p>
       </Card>
       {amenagements.length === 0 ? (
         <Card><p style={{ color: "var(--ink-soft)", fontSize: 14, margin: 0 }}>Aucun aménagement raisonnable déclaré pour cet élève.</p></Card>
