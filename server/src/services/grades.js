@@ -1,0 +1,41 @@
+export function round1(x) {
+  return Math.round(x * 10) / 10;
+}
+
+function mean(arr) {
+  if (!arr.length) return null;
+  return arr.reduce((a, b) => a + b, 0) / arr.length;
+}
+
+// grades: [{ type: "form"|"cert", note: number|null, bareme: number }]
+// subject: { pondForm, pondCert }
+export function subjectAverages(grades, subject) {
+  const norm = (g) => (g.note / g.bareme) * 10;
+  const form = grades.filter((g) => g.type === "form" && g.note != null).map(norm);
+  const cert = grades.filter((g) => g.type === "cert" && g.note != null).map(norm);
+
+  const formAvg = mean(form);
+  const certAvg = mean(cert);
+
+  let pondere = null;
+  if (formAvg != null && certAvg != null) {
+    pondere = (formAvg * subject.pondForm + certAvg * subject.pondCert) / 100;
+  } else if (formAvg != null) {
+    pondere = formAvg;
+  } else if (certAvg != null) {
+    pondere = certAvg;
+  }
+
+  return {
+    form: formAvg == null ? null : round1(formAvg),
+    cert: certAvg == null ? null : round1(certAvg),
+    pondere: pondere == null ? null : round1(pondere),
+  };
+}
+
+// ponderes: (number|null)[] — pondérées par matière
+export function studentAverage(ponderes) {
+  const vals = ponderes.filter((p) => p != null);
+  if (!vals.length) return null;
+  return round1(vals.reduce((a, b) => a + b, 0) / vals.length);
+}
