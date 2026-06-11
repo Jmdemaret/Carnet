@@ -44,10 +44,10 @@ contenu) développés séparément.
 
 > Estimations en jours-dev, à affiner. Chaque lot = un cycle court design → implémentation → vérif.
 
-- [ ] **Lot 0 — Recentrage mono-prof** (~0,5 j) : masquer **Parents** du menu ;
+- [x] **Lot 0 — Recentrage mono-prof** (fait) : masquer **Parents** du menu ;
   aménagements = « communiqués par la direction (lecture seule) » (retirer le
   langage RGPD/consentement) ; l'**Administration** devient l'espace du prof.
-- [ ] **Lot 1 — Classes & élèves + admin** (~1,5–2 j) : prof = admin
+- [x] **Lot 1 — Classes & élèves + admin** (fait) : prof = admin
   (`isAdmin` sur l'utilisateur, garde `requireAdmin`) ; **activation/désactivation
   par rôle** appliquée côté serveur ; action « rendre administrateur » ; **CRUD
   élèves** (ajout/édition/suppression + **collage d'une liste** de classe) ;
