@@ -52,7 +52,11 @@ export const STUDENTS = [
   { id: 18, p: "Rayan",    n: "Toussaint",   moy: 5.7, tend: -0.4, comp: 3.0, part: 2.8, amenagements: ["tdah"], style: "Kinesthésique", risk: true },
 ];
 
-export function initials(s) { return (s.p[0] + s.n[0]).toUpperCase(); }
+export function initials(s) {
+  const p = s.prenom || s.p || "";
+  const n = s.nom || s.n || "";
+  return ((p[0] || "") + (n[0] || "")).toUpperCase();
+}
 export function fullName(s) { return `${s.p} ${s.n}`; }
 
 // Couleur d'avatar stable par élève (teintes douces, variées)
