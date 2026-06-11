@@ -58,8 +58,10 @@ contenu) développés séparément.
 - [x] **Lot 3 — Statut d'absence (cotation)** (fait) : statut par cote
   (noté / absent justifié = exclu / absent non justifié = 0), posé à
   l'encodage, appliqué partout dans le calcul des moyennes.
-- [ ] **Lot 3b — Option formatif exclu** (différé, ~0,5 j) : option par
-  matière « moyenne sur le certificatif seulement ».
+- [x] **Lot 3b — Option formatif exclu** (fait) : drapeau `Subject.certOnly` ;
+  quand actif, la **moyenne pondérée se calcule sur le certificatif seul** (le
+  formatif reste affiché mais n'entre pas dans le calcul) ; réglable par matière
+  dans l'écran Administration (interrupteur + badge « Cert. seul »).
 - [ ] **Lot 4 — Import d'évaluations sans tokens** (~2–3 j, après exemples) :
   parseur du format tableur ; **rapprochement flou** des noms avec la liste de
   classe ; total + points par section ; écran de validation.
