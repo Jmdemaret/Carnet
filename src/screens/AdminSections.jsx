@@ -15,14 +15,18 @@ export function AdminClasses() {
   const [error, setError] = useState(null);
   const [open, setOpen] = useState(null);
   const [add, setAdd] = useState(false);
-  const [draft, setDraft] = useState({ nom: "", niveau: "3e", titulaireId: "" });
+  const [draft, setDraft] = useState({ nom: "", niveau: "3e" });
   const [saving, setSaving] = useState(false);
+  const [rosterClass, setRosterClass] = useState(null); // class object for roster drawer
+
+  function loadClasses() {
+    return api("/admin/classes")
+      .then((data) => setClasses(data))
+      .catch((e) => setError(e.message));
+  }
 
   useEffect(() => {
-    api("/admin/classes")
-      .then((data) => setClasses(data))
-      .catch((e) => setError(e.message))
-      .finally(() => setLoading(false));
+    loadClasses().finally(() => setLoading(false));
   }, []);
 
   async function save() {
@@ -30,13 +34,13 @@ export function AdminClasses() {
     setSaving(true);
     setError(null);
     try {
-      const created = await api("/admin/classes", {
+      await api("/admin/classes", {
         method: "POST",
-        body: JSON.stringify({ nom: draft.nom, niveau: draft.niveau, titulaireId: draft.titulaireId || undefined, anneeScolaire: "2025-2026" }),
+        body: JSON.stringify({ nom: draft.nom, niveau: draft.niveau, anneeScolaire: "2025-2026" }),
       });
-      setClasses((c) => [...c, created]);
+      await loadClasses();
       setAdd(false);
-      setDraft({ nom: "", niveau: "3e", titulaireId: "" });
+      setDraft({ nom: "", niveau: "3e" });
     } catch (e) {
       setError(e.message);
     } finally {
@@ -73,35 +77,181 @@ export function AdminClasses() {
                 <span style={{ color: "var(--ink-soft)" }}>Effectif&nbsp;<b style={{ color: "var(--ink)", fontFamily: "var(--font-num)" }}>{c.effectif ?? 0}</b></span>
                 <span style={{ color: "var(--ink-soft)" }}>Cours&nbsp;<b style={{ color: "var(--ink)", fontFamily: "var(--font-num)" }}>{(c.subjects || []).length}</b></span>
               </div>
-              {(c.subjects || []).length > 0 && (
-                <>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                {(c.subjects || []).length > 0 && (
                   <button onClick={() => setOpen(isOpen ? null : c.id)} className="btn" style={{ display: "flex", alignItems: "center", gap: 6, border: "none", background: "transparent", color: "var(--primary-ink)", fontWeight: 600, fontSize: 13, cursor: "pointer", padding: 0, fontFamily: "var(--font-ui)" }}>
                     <Icon name={isOpen ? "chevD" : "chevR"} size={14} stroke={2.2} />{isOpen ? "Masquer" : "Voir les cours"}
                   </button>
-                  {isOpen && (
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 11, paddingTop: 11, borderTop: "1px solid var(--border)" }}>
-                      {(c.subjects || []).map((s) => (
-                        <span key={s.id} style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12, fontWeight: 600, padding: "3px 9px", borderRadius: 999, background: subjSoft(s.hue ?? 200), color: subjColor(s.hue ?? 200, 0.38, 0.12) }}>
-                          <SubjectDot sub={{ hue: s.hue ?? 200 }} size={7} />{s.nom}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </>
+                )}
+                {canWrite && (
+                  <button onClick={() => setRosterClass(c)} className="btn" style={{ display: "flex", alignItems: "center", gap: 6, border: "1px solid var(--border)", background: "var(--surface-2)", color: "var(--ink-soft)", fontWeight: 600, fontSize: 12.5, cursor: "pointer", padding: "5px 10px", borderRadius: 8, fontFamily: "var(--font-ui)" }}>
+                    <Icon name="students" size={13} stroke={1.8} />Gérer les élèves
+                  </button>
+                )}
+              </div>
+              {isOpen && (c.subjects || []).length > 0 && (
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 11, paddingTop: 11, borderTop: "1px solid var(--border)" }}>
+                  {(c.subjects || []).map((s) => (
+                    <span key={s.id} style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12, fontWeight: 600, padding: "3px 9px", borderRadius: 999, background: subjSoft(s.hue ?? 200), color: subjColor(s.hue ?? 200, 0.38, 0.12) }}>
+                      <SubjectDot sub={{ hue: s.hue ?? 200 }} size={7} />{s.nom}
+                    </span>
+                  ))}
+                </div>
               )}
             </Card>
           );
         })}
       </div>
 
+      {/* Nouvelle classe drawer */}
       <Drawer open={add} onClose={() => setAdd(false)} title="Nouvelle classe"
         footer={<><Btn kind="quiet" onClick={() => setAdd(false)}>Annuler</Btn><Btn kind="primary" icon="check" onClick={save} disabled={saving}>{saving ? "…" : "Créer"}</Btn></>}>
         <FormField label="Nom de la classe"><TextInput value={draft.nom} placeholder="ex. 3e C" onChange={(e) => setDraft({ ...draft, nom: e.target.value })} /></FormField>
         <FormField label="Niveau"><SegTabs value={draft.niveau} onChange={(v) => setDraft({ ...draft, niveau: v })} tabs={["3e", "4e", "5e", "6e"]} /></FormField>
-        <FormField label="ID Titulaire (optionnel)"><TextInput value={draft.titulaireId} placeholder="ID utilisateur (laisser vide)" onChange={(e) => setDraft({ ...draft, titulaireId: e.target.value })} /></FormField>
         <p style={{ fontSize: 12.5, color: "var(--ink-soft)" }}>Les élèves et les cours pourront être ajoutés après la création.</p>
       </Drawer>
+
+      {/* Roster drawer */}
+      {rosterClass && (
+        <RosterDrawer
+          klass={rosterClass}
+          onClose={() => { setRosterClass(null); loadClasses(); }}
+        />
+      )}
     </div>
+  );
+}
+
+/* ============ Roster Drawer ============ */
+function RosterDrawer({ klass, onClose }) {
+  const [students, setStudents] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [addPrenom, setAddPrenom] = useState("");
+  const [addNom, setAddNom] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [bulkText, setBulkText] = useState("");
+  const [bulkMsg, setBulkMsg] = useState(null);
+  const [importing, setImporting] = useState(false);
+
+  function loadStudents() {
+    setLoading(true);
+    return api(`/classes/${klass.id}/students?period=P2`)
+      .then((data) => setStudents(data))
+      .catch((e) => setError(e.message))
+      .finally(() => setLoading(false));
+  }
+
+  useEffect(() => { loadStudents(); }, [klass.id]);
+
+  async function addStudent() {
+    if (!addPrenom.trim() || !addNom.trim()) return;
+    setAdding(true);
+    setError(null);
+    try {
+      await api(`/admin/classes/${klass.id}/students`, {
+        method: "POST",
+        body: JSON.stringify({ prenom: addPrenom.trim(), nom: addNom.trim() }),
+      });
+      setAddPrenom("");
+      setAddNom("");
+      await loadStudents();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setAdding(false);
+    }
+  }
+
+  async function deleteStudent(s) {
+    if (!window.confirm(`Supprimer ${s.prenom} ${s.nom} ?`)) return;
+    setError(null);
+    try {
+      await api(`/admin/students/${s.id}`, { method: "DELETE" });
+      await loadStudents();
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+
+  async function importBulk() {
+    if (!bulkText.trim()) return;
+    setImporting(true);
+    setBulkMsg(null);
+    setError(null);
+    try {
+      const result = await api(`/admin/classes/${klass.id}/students/bulk`, {
+        method: "POST",
+        body: JSON.stringify({ text: bulkText }),
+      });
+      setBulkMsg(`${(result.created || []).length} élève(s) importé(s).`);
+      setBulkText("");
+      await loadStudents();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setImporting(false);
+    }
+  }
+
+  return (
+    <Drawer open title={`Élèves — ${klass.nom}`} onClose={onClose}
+      footer={<Btn kind="quiet" onClick={onClose}>Fermer</Btn>}>
+
+      {error && <div style={{ marginBottom: 10, color: "oklch(0.52 0.16 25)", fontSize: 13 }}>{error}</div>}
+
+      {/* Student list */}
+      <div style={{ marginBottom: 18 }}>
+        <div style={{ fontSize: 12, fontWeight: 700, color: "var(--ink-soft)", textTransform: "uppercase", letterSpacing: 0.4, marginBottom: 8 }}>
+          {loading ? "Chargement…" : `${students.length} élève(s)`}
+        </div>
+        {!loading && students.length === 0 && (
+          <p style={{ fontSize: 13.5, color: "var(--ink-soft)", margin: 0 }}>Aucun élève dans cette classe.</p>
+        )}
+        {students.map((s) => (
+          <div key={s.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: "1px solid var(--border)" }}>
+            <span style={{ flex: 1, fontSize: 14, fontWeight: 600, color: "var(--ink)" }}>{s.prenom} {s.nom}</span>
+            {s.style && <span style={{ fontSize: 11.5, color: "var(--ink-soft)", fontStyle: "italic" }}>{s.style}</span>}
+            <button onClick={() => deleteStudent(s)} className="btn" style={{ ...iconBtn, color: "oklch(0.52 0.16 25)" }}>
+              <Icon name="trash" size={14} />
+            </button>
+          </div>
+        ))}
+      </div>
+
+      {/* Add one student */}
+      <div style={{ marginBottom: 20 }}>
+        <div style={{ fontSize: 12, fontWeight: 700, color: "var(--ink-soft)", textTransform: "uppercase", letterSpacing: 0.4, marginBottom: 8 }}>Ajouter un élève</div>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <TextInput value={addPrenom} placeholder="Prénom" onChange={(e) => setAddPrenom(e.target.value)}
+            style={{ flex: "1 1 120px" }}
+            onKeyDown={(e) => e.key === "Enter" && addStudent()} />
+          <TextInput value={addNom} placeholder="Nom" onChange={(e) => setAddNom(e.target.value)}
+            style={{ flex: "1 1 120px" }}
+            onKeyDown={(e) => e.key === "Enter" && addStudent()} />
+          <Btn kind="primary" size="sm" icon="plus" onClick={addStudent} disabled={adding}>
+            {adding ? "…" : "Ajouter"}
+          </Btn>
+        </div>
+      </div>
+
+      {/* Bulk import */}
+      <div>
+        <div style={{ fontSize: 12, fontWeight: 700, color: "var(--ink-soft)", textTransform: "uppercase", letterSpacing: 0.4, marginBottom: 6 }}>Coller une liste</div>
+        <p style={{ fontSize: 12, color: "var(--ink-soft)", margin: "0 0 8px" }}>Une ligne par élève : « Nom, Prénom » ou « Prénom Nom ».</p>
+        <textarea
+          value={bulkText}
+          onChange={(e) => setBulkText(e.target.value)}
+          placeholder={"Dupont, Marie\nMartin Jean\n…"}
+          rows={5}
+          style={{ ...inputStyle, width: "100%", resize: "vertical", fontSize: 13, fontFamily: "var(--font-num)", marginBottom: 8 }}
+        />
+        {bulkMsg && <p style={{ fontSize: 13, color: "oklch(0.52 0.13 150)", margin: "0 0 8px" }}>{bulkMsg}</p>}
+        <Btn kind="soft" size="sm" onClick={importBulk} disabled={importing || !bulkText.trim()}>
+          {importing ? "Import…" : "Importer"}
+        </Btn>
+      </div>
+    </Drawer>
   );
 }
 
@@ -392,12 +542,17 @@ export function AdminUsers() {
   const [add, setAdd] = useState(false);
   const [draft, setDraft] = useState({ nom: "", email: "", role: "enseignant", scope: "" });
   const [saving, setSaving] = useState(false);
+  const [roles, setRoles] = useState([]);
+  const [rolesError, setRolesError] = useState(null);
 
   useEffect(() => {
     api("/admin/users")
       .then((data) => setStaff(data))
       .catch((e) => setError(e.message))
       .finally(() => setLoading(false));
+    api("/admin/roles")
+      .then((data) => setRoles(data))
+      .catch((e) => setRolesError(e.message));
   }, []);
 
   async function save() {
@@ -419,7 +574,7 @@ export function AdminUsers() {
     }
   }
 
-  async function toggle(user) {
+  async function toggleActif(user) {
     if (!canWrite) return;
     try {
       const updated = await api(`/admin/users/${user.id}`, {
@@ -429,6 +584,32 @@ export function AdminUsers() {
       setStaff((s) => s.map((x) => x.id === updated.id ? updated : x));
     } catch (e) {
       setError(e.message);
+    }
+  }
+
+  async function toggleAdmin(user) {
+    if (!canWrite) return;
+    try {
+      const updated = await api(`/admin/users/${user.id}`, {
+        method: "PUT",
+        body: JSON.stringify({ isAdmin: !user.isAdmin }),
+      });
+      setStaff((s) => s.map((x) => x.id === updated.id ? updated : x));
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+
+  async function toggleRole(r) {
+    if (!canWrite) return;
+    try {
+      const updated = await api(`/admin/roles/${r.key}`, {
+        method: "PUT",
+        body: JSON.stringify({ active: !r.active }),
+      });
+      setRoles((prev) => prev.map((x) => x.key === updated.key ? updated : x));
+    } catch (e) {
+      setRolesError(e.message);
     }
   }
 
@@ -443,6 +624,7 @@ export function AdminUsers() {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "var(--gap)" }}>
+      {/* Users list */}
       <Card pad={false}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 18px" }}>
           <div>
@@ -461,14 +643,42 @@ export function AdminUsers() {
             <div key={u.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "11px 18px", borderTop: "1px solid var(--border)", opacity: u.actif ? 1 : 0.5 }}>
               <span style={{ width: 38, height: 38, borderRadius: "50%", flex: "none", display: "grid", placeItems: "center", fontWeight: 700, fontSize: 13, background: `oklch(0.93 0.04 ${role.c})`, color: `oklch(0.4 0.11 ${role.c})` }}>{staffInitials(u.nom)}</span>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontWeight: 600, fontSize: 14, color: "var(--ink)" }}>{u.nom}</div>
+                <div style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap" }}>
+                  <span style={{ fontWeight: 600, fontSize: 14, color: "var(--ink)" }}>{u.nom}</span>
+                  {u.isAdmin && (
+                    <span style={{ fontSize: 11, fontWeight: 700, padding: "2px 7px", borderRadius: 6, background: "oklch(0.92 0.05 270)", color: "oklch(0.42 0.14 270)" }}>Admin</span>
+                  )}
+                </div>
                 <div style={{ fontSize: 12.5, color: "var(--ink-soft)" }}>{u.email}{u.scope ? ` · ${u.scope}` : ""}</div>
               </div>
               <span style={{ fontSize: 11.5, fontWeight: 700, padding: "3px 10px", borderRadius: 999, color: `oklch(0.4 0.12 ${role.c})`, background: `oklch(0.95 0.04 ${role.c})` }}>{role.label}</span>
-              <Switch on={u.actif} onClick={() => toggle(u)} disabled={!canWrite} />
+              {canWrite && (
+                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  <span style={{ fontSize: 11.5, color: "var(--ink-soft)", fontWeight: 600 }}>Admin</span>
+                  <Switch on={!!u.isAdmin} onClick={() => toggleAdmin(u)} />
+                </div>
+              )}
+              <Switch on={u.actif} onClick={() => toggleActif(u)} disabled={!canWrite} />
             </div>
           );
         })}
+      </Card>
+
+      {/* Rôles panel */}
+      <Card>
+        <h3 style={{ font: "700 16px/1 var(--font-display)", margin: "0 0 4px", color: "var(--ink)" }}>Rôles</h3>
+        <p style={{ fontSize: 12.5, color: "var(--ink-soft)", margin: "0 0 14px" }}>Un rôle désactivé bloque les actions associées.</p>
+        {rolesError && <div style={{ marginBottom: 8, color: "oklch(0.52 0.16 25)", fontSize: 13 }}>{rolesError}</div>}
+        {roles.length === 0 && !rolesError && <p style={{ fontSize: 13.5, color: "var(--ink-soft)", margin: 0 }}>Chargement…</p>}
+        {roles.map((r) => (
+          <div key={r.key} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 14, padding: "10px 0", borderTop: "1px solid var(--border)" }}>
+            <div>
+              <span style={{ fontSize: 14, fontWeight: 600, color: "var(--ink)" }}>{r.label}</span>
+              <span style={{ marginLeft: 8, fontSize: 11.5, color: "var(--ink-soft)", fontFamily: "var(--font-num)" }}>{r.key}</span>
+            </div>
+            <Switch on={r.active} onClick={() => toggleRole(r)} disabled={!canWrite} />
+          </div>
+        ))}
       </Card>
 
       {/* Matrice des permissions */}
