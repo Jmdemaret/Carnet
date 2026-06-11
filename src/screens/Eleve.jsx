@@ -133,9 +133,16 @@ function ComportementTab({ studentId, comportement, onChange }) {
   const [draft, setDraft] = useState(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
+  const [motifs, setMotifs] = useState([]);
+  const [customMotif, setCustomMotif] = useState(false);
+  useEffect(() => { api("/admin/motifs").then(setMotifs).catch(() => {}); }, []);
 
-  function openNew() { setEdit({ id: "new" }); setDraft({ date: "", type: "pos", motif: "", note: "" }); }
-  function openEdit(e) { setEdit({ id: e.id }); setDraft({ date: e.date || "", type: e.type, motif: e.motif, note: e.note || "" }); }
+  function openNew() { setEdit({ id: "new" }); setDraft({ date: "", type: "pos", motif: "", note: "" }); setCustomMotif(false); }
+  function openEdit(e) {
+    setEdit({ id: e.id });
+    setDraft({ date: e.date || "", type: e.type, motif: e.motif, note: e.note || "" });
+    setCustomMotif(!!e.motif && !motifs.some((m) => m.category === e.type && m.label === e.motif));
+  }
 
   async function save() {
     setSaving(true); setError(null);
@@ -197,13 +204,27 @@ function ComportementTab({ studentId, comportement, onChange }) {
               <input type="date" value={draft.date} onChange={(e) => setDraft({ ...draft, date: e.target.value })} style={selStyle} />
             </FormField>
             <FormField label="Type">
-              <select value={draft.type} onChange={(e) => setDraft({ ...draft, type: e.target.value })} style={{ ...selStyle, width: "100%" }}>
+              <select value={draft.type} onChange={(e) => { setDraft({ ...draft, type: e.target.value, motif: "" }); setCustomMotif(false); }} style={{ ...selStyle, width: "100%" }}>
                 <option value="pos">Positif</option>
                 <option value="neg">À corriger</option>
                 <option value="neutre">Information</option>
               </select>
             </FormField>
-            <FormField label="Motif"><TextInput value={draft.motif} placeholder="ex. Participation active" onChange={(e) => setDraft({ ...draft, motif: e.target.value })} /></FormField>
+            <FormField label="Motif" hint="Motifs définis dans Administration → Motifs de comportement.">
+              {customMotif ? (
+                <div style={{ display: "flex", gap: 8 }}>
+                  <TextInput value={draft.motif} placeholder="Motif personnalisé" onChange={(e) => setDraft({ ...draft, motif: e.target.value })} />
+                  <Btn kind="quiet" size="sm" onClick={() => { setCustomMotif(false); setDraft({ ...draft, motif: "" }); }}>Liste</Btn>
+                </div>
+              ) : (
+                <select value={draft.motif} style={{ ...selStyle, width: "100%" }}
+                  onChange={(e) => { if (e.target.value === "__autre__") { setCustomMotif(true); setDraft({ ...draft, motif: "" }); } else setDraft({ ...draft, motif: e.target.value }); }}>
+                  <option value="">— Choisir un motif —</option>
+                  {motifs.filter((m) => m.category === draft.type).map((m) => <option key={m.id} value={m.label}>{m.label}</option>)}
+                  <option value="__autre__">Autre (préciser)…</option>
+                </select>
+              )}
+            </FormField>
             <FormField label="Détail (optionnel)">
               <textarea value={draft.note} onChange={(e) => setDraft({ ...draft, note: e.target.value })} placeholder="Précisions…"
                 style={{ width: "100%", minHeight: 80, border: "1px solid var(--border)", borderRadius: 12, padding: "10px 12px", fontSize: 14, fontFamily: "var(--font-ui)", resize: "vertical", boxSizing: "border-box", outline: "none" }} />
