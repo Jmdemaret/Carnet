@@ -1,7 +1,7 @@
 // Bulletin.jsx — Bulletin imprimable, lit l'API.
 import { useEffect, useState } from "react";
 import { AIChip, Btn, Card, Icon, SubjectDot, coteTone } from "../components.jsx";
-import { api } from "../api.js";
+import { api, getToken } from "../api.js";
 
 export function ScreenBulletin({ period, klassId }) {
   const [students, setStudents] = useState([]);
@@ -25,6 +25,30 @@ export function ScreenBulletin({ period, klassId }) {
       .then((b) => setBulletin(b))
       .catch(() => setBulletin(null));
   }, [studentId, period]);
+
+  const [pdfBusy, setPdfBusy] = useState(false);
+  async function downloadPdf() {
+    if (!studentId) return;
+    setPdfBusy(true);
+    try {
+      const qs = `period=${period}${iaRemarks ? "&remarks=1" : ""}`;
+      const res = await fetch(`/api/students/${studentId}/bulletin/pdf?${qs}`, { headers: { authorization: `Bearer ${getToken()}` } });
+      if (!res.ok) throw new Error("Échec de la génération du PDF");
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `bulletin-${bulletin?.student?.nom || "eleve"}-${period}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch {
+      /* erreur silencieuse — le bouton se réactive */
+    } finally {
+      setPdfBusy(false);
+    }
+  }
 
   if (!students.length || !bulletin) {
     return <div className="screen"><p style={{ color: "var(--ink-soft)" }}>Chargement…</p></div>;
@@ -67,7 +91,7 @@ export function ScreenBulletin({ period, klassId }) {
           <div style={{ fontSize: 12, fontWeight: 700, color: "var(--ink-soft)", textTransform: "uppercase", letterSpacing: 0.4, marginBottom: 12 }}>Sortie</div>
           <div style={{ display: "flex", flexDirection: "column", gap: 9 }}>
             <Btn kind="primary" icon="print" onClick={() => window.print()} style={{ justifyContent: "center" }}>Imprimer le bulletin</Btn>
-            <Btn kind="ghost" icon="doc" style={{ justifyContent: "center" }}>Étiquettes imprimables</Btn>
+            <Btn kind="ghost" icon="doc" onClick={downloadPdf} style={{ justifyContent: "center", opacity: pdfBusy ? 0.6 : 1, pointerEvents: pdfBusy ? "none" : "auto" }}>{pdfBusy ? "Génération…" : "Télécharger le PDF"}</Btn>
             <Btn kind="ghost" icon="message" style={{ justifyContent: "center" }}>Envoyer aux parents</Btn>
           </div>
         </Card>
