@@ -14,7 +14,11 @@ export function setUnauthorizedHandler(fn) {
 }
 
 export async function api(path, options = {}) {
-  const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
+  const headers = { ...(options.headers || {}) };
+  // Only declare a JSON content-type when we actually send a body. A bodyless
+  // request (e.g. DELETE) with Content-Type: application/json makes Fastify
+  // reject it as an empty JSON body (400).
+  if (options.body != null) headers["Content-Type"] = "application/json";
   const token = getToken();
   if (token) headers.authorization = `Bearer ${token}`;
 

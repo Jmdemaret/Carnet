@@ -1,7 +1,9 @@
 // Admin.jsx — Administration : shell à sous-navigation + Matières + Paramètres.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Btn, Card, Drawer, FormField, Icon, SectionTitle, SegTabs, SubjectDot, Switch, TextInput, iconBtn } from "../components.jsx";
-import { SUBJECTS, subjColor, subjSoft } from "../data.js";
+import { subjColor, subjSoft } from "../data.js";
+import { api } from "../api.js";
+import { useAuth } from "../auth.jsx";
 import { AdminClasses, AdminMotifs, AdminProfils, AdminReferentiel, AdminUsers } from "./AdminSections.jsx";
 
 const ADMIN_SECTIONS = [
@@ -51,19 +53,66 @@ export function ScreenAdmin() {
 
 /* ============ Matières (éditable, tiroir) ============ */
 function AdminMatieres() {
-  const [subs, setSubs] = useState(() => SUBJECTS.map((s) => ({ ...s, pond: { ...s.pond }, active: true })));
+  const canWrite = useAuth().user?.role === "direction";
+  const [subs, setSubs] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
   const [edit, setEdit] = useState(null); // {id} | {id:"new"}
   const [draft, setDraft] = useState(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    api("/admin/subjects")
+      .then((data) => setSubs(data))
+      .catch((e) => setError(e.message))
+      .finally(() => setLoading(false));
+  }, []);
 
   function openEdit(sub) {
     setEdit({ id: sub ? sub.id : "new" });
-    setDraft(sub ? { ...sub, pond: { ...sub.pond } } : { id: "x" + Date.now(), nom: "", abbr: "", hue: 200, pond: { form: 40, cert: 60 }, active: true });
+    setDraft(sub
+      ? { ...sub, pondForm: sub.pondForm, pondCert: sub.pondCert }
+      : { nom: "", abbr: "", hue: 200, pondForm: 40, pondCert: 60 });
   }
-  function save() {
-    setSubs((cur) => edit.id === "new" ? [...cur, draft] : cur.map((s) => s.id === draft.id ? draft : s));
-    setEdit(null);
+
+  async function save() {
+    if (!canWrite) return;
+    setSaving(true);
+    setError(null);
+    try {
+      if (edit.id === "new") {
+        const created = await api("/admin/subjects", {
+          method: "POST",
+          body: JSON.stringify({ nom: draft.nom, abbr: draft.abbr, hue: draft.hue, pondForm: draft.pondForm, pondCert: draft.pondCert }),
+        });
+        setSubs((cur) => [...cur, created]);
+      } else {
+        const updated = await api(`/admin/subjects/${draft.id}`, {
+          method: "PUT",
+          body: JSON.stringify({ nom: draft.nom, abbr: draft.abbr, hue: draft.hue, pondForm: draft.pondForm, pondCert: draft.pondCert }),
+        });
+        setSubs((cur) => cur.map((s) => s.id === updated.id ? updated : s));
+      }
+      setEdit(null);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setSaving(false);
+    }
   }
-  function toggle(id) { setSubs((cur) => cur.map((s) => s.id === id ? { ...s, active: !s.active } : s)); }
+
+  async function toggle(sub) {
+    if (!canWrite) return;
+    try {
+      const updated = await api(`/admin/subjects/${sub.id}`, {
+        method: "PUT",
+        body: JSON.stringify({ active: !sub.active }),
+      });
+      setSubs((cur) => cur.map((s) => s.id === updated.id ? updated : s));
+    } catch (e) {
+      setError(e.message);
+    }
+  }
 
   return (
     <Card pad={false}>
@@ -72,32 +121,38 @@ function AdminMatieres() {
           <h3 style={{ font: "700 16px/1 var(--font-display)", margin: 0, color: "var(--ink)" }}>Matières & pondérations</h3>
           <p style={{ fontSize: 12.5, color: "var(--ink-soft)", margin: "3px 0 0" }}>Répartition formatif / certificatif appliquée au calcul des moyennes.</p>
         </div>
-        <Btn kind="primary" size="sm" icon="plus" onClick={() => openEdit(null)}>Ajouter</Btn>
+        {canWrite
+          ? <Btn kind="primary" size="sm" icon="plus" onClick={() => openEdit(null)}>Ajouter</Btn>
+          : <span style={{ fontSize: 12, color: "var(--ink-soft)", fontStyle: "italic" }}>Réservé à la direction</span>}
       </div>
+      {error && <div style={{ padding: "8px 18px", color: "oklch(0.52 0.16 25)", fontSize: 13 }}>{error}</div>}
       <div style={{ display: "grid", gridTemplateColumns: "1fr 70px 1fr 96px 80px", padding: "0 18px 8px", fontSize: 11.5, fontWeight: 700, color: "var(--ink-soft)", textTransform: "uppercase", letterSpacing: 0.4 }}>
         <span>Matière</span><span>Sigle</span><span>Pondération</span><span style={{ textAlign: "center" }}>Active</span><span />
       </div>
+      {loading && <p style={{ padding: "18px", margin: 0, color: "var(--ink-soft)", fontSize: 13.5 }}>Chargement…</p>}
       {subs.map((s) => (
         <div key={s.id} style={{ display: "grid", gridTemplateColumns: "1fr 70px 1fr 96px 80px", alignItems: "center", padding: "11px 18px", borderTop: "1px solid var(--border)", opacity: s.active ? 1 : 0.5 }}>
           <span style={{ display: "flex", alignItems: "center", gap: 11 }}><SubjectDot sub={s} size={13} /><span style={{ fontWeight: 600, fontSize: 14, color: "var(--ink)" }}>{s.nom}</span></span>
           <span style={{ fontSize: 13, color: "var(--ink-soft)", fontFamily: "var(--font-num)" }}>{s.abbr}</span>
           <span style={{ display: "flex", alignItems: "center", gap: 8, paddingRight: 16 }}>
-            <span style={{ fontSize: 11.5, color: "var(--ink-soft)", width: 60 }}>F {s.pond.form}%</span>
+            <span style={{ fontSize: 11.5, color: "var(--ink-soft)", width: 60 }}>F {s.pondForm}%</span>
             <span style={{ flex: 1, height: 7, borderRadius: 999, background: subjColor(s.hue), position: "relative", overflow: "hidden", maxWidth: 120 }}>
-              <span style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: `${s.pond.form}%`, background: subjSoft(s.hue) }} />
+              <span style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: `${s.pondForm}%`, background: subjSoft(s.hue) }} />
             </span>
-            <span style={{ fontSize: 11.5, color: "var(--ink-soft)", width: 56, textAlign: "right" }}>C {s.pond.cert}%</span>
+            <span style={{ fontSize: 11.5, color: "var(--ink-soft)", width: 56, textAlign: "right" }}>C {s.pondCert}%</span>
           </span>
-          <span style={{ display: "flex", justifyContent: "center" }}><Switch on={s.active} onClick={() => toggle(s.id)} /></span>
+          <span style={{ display: "flex", justifyContent: "center" }}>
+            <Switch on={s.active} onClick={() => toggle(s)} disabled={!canWrite} />
+          </span>
           <span style={{ display: "flex", justifyContent: "flex-end", gap: 4 }}>
-            <button onClick={() => openEdit(s)} className="btn" style={iconBtn}><Icon name="edit" size={15} /></button>
+            {canWrite && <button onClick={() => openEdit(s)} className="btn" style={iconBtn}><Icon name="edit" size={15} /></button>}
           </span>
         </div>
       ))}
 
       <Drawer open={!!edit} onClose={() => setEdit(null)} title={edit && edit.id === "new" ? "Nouvelle matière" : "Modifier la matière"}
         sub="Les modifications s'appliquent au calcul des bulletins."
-        footer={<><Btn kind="quiet" onClick={() => setEdit(null)}>Annuler</Btn><Btn kind="primary" icon="check" onClick={save}>Enregistrer</Btn></>}>
+        footer={<><Btn kind="quiet" onClick={() => setEdit(null)}>Annuler</Btn><Btn kind="primary" icon="check" onClick={save} disabled={saving}>{saving ? "…" : "Enregistrer"}</Btn></>}>
         {draft && (
           <div>
             <FormField label="Nom de la matière"><TextInput value={draft.nom} placeholder="ex. Géographie" onChange={(e) => setDraft({ ...draft, nom: e.target.value })} /></FormField>
@@ -108,12 +163,12 @@ function AdminMatieres() {
                 <input type="range" min={0} max={360} value={draft.hue} onChange={(e) => setDraft({ ...draft, hue: +e.target.value })} style={{ flex: 1, accentColor: subjColor(draft.hue) }} />
               </div>
             </FormField>
-            <FormField label={`Pondération — formatif ${draft.pond.form}% / certificatif ${draft.pond.cert}%`} hint="Le certificatif s'ajuste automatiquement.">
-              <input type="range" min={0} max={100} step={5} value={draft.pond.form}
-                onChange={(e) => { const f = +e.target.value; setDraft({ ...draft, pond: { form: f, cert: 100 - f } }); }} style={{ width: "100%", accentColor: "var(--primary)" }} />
+            <FormField label={`Pondération — formatif ${draft.pondForm}% / certificatif ${draft.pondCert}%`} hint="Le certificatif s'ajuste automatiquement.">
+              <input type="range" min={0} max={100} step={5} value={draft.pondForm}
+                onChange={(e) => { const f = +e.target.value; setDraft({ ...draft, pondForm: f, pondCert: 100 - f }); }} style={{ width: "100%", accentColor: "var(--primary)" }} />
               <div style={{ display: "flex", justifyContent: "space-between", marginTop: 8 }}>
-                <span style={{ fontSize: 12.5, fontWeight: 700, color: "oklch(0.48 0.1 200)" }}>Formatif {draft.pond.form}%</span>
-                <span style={{ fontSize: 12.5, fontWeight: 700, color: "oklch(0.45 0.13 285)" }}>Certificatif {draft.pond.cert}%</span>
+                <span style={{ fontSize: 12.5, fontWeight: 700, color: "oklch(0.48 0.1 200)" }}>Formatif {draft.pondForm}%</span>
+                <span style={{ fontSize: 12.5, fontWeight: 700, color: "oklch(0.45 0.13 285)" }}>Certificatif {draft.pondCert}%</span>
               </div>
             </FormField>
           </div>
