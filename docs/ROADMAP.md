@@ -68,9 +68,9 @@ contenu) développés séparément.
 - [x] **Lot 6 — IA sans tokens** (fait) : remarques par **gabarit déterministe
   sans tokens par défaut** (aucune clé requise) ; bascule **« Rédaction par IA »**
   optionnelle (Haiku via `ANTHROPIC_API_KEY`, dégrade en 503 propre si absente).
-- [~] **Lot 5 — Journal / agenda** (en cours, ~3–5 j) : module neuf, **basé sur
-  un horaire hebdomadaire**. Spec : `docs/superpowers/specs/2026-06-11-lot5-journal-agenda-design.md`.
-  Découpé en 3 sous-lots :
+- [x] **Lot 5 — Journal / agenda** (fait) : module neuf, **basé sur un horaire
+  hebdomadaire**. Spec : `docs/superpowers/specs/2026-06-11-lot5-journal-agenda-design.md`.
+  Trois sous-lots livrés :
   - [x] **5.A — Horaire** (fait) : `ScheduleSlot` (jour 1–7, heure début/fin) +
     CRUD (lecture auth / écriture admin) + écran **Journal** (sélecteur de classe,
     grille Lun–Ven, éditeur de créneaux). 161 tests backend.
@@ -78,8 +78,11 @@ contenu) développés séparément.
     calculées sur la période depuis l'horaire) + `GET journal` / `PUT sessions`
     (upsert par créneau+date) / `DELETE` ; onglet **Séances** (liste à compléter +
     tiroir titre / ce qui a été vu / devoirs / échéance). 178 tests backend.
-  - [ ] **5.C — Agenda** : grille calendrier (mois) superposant séances + devoirs
-    + évaluations.
+  - [x] **5.C — Agenda** (fait) : `GET agenda?month=AAAA-MM` agrège par jour
+    séances + échéances de devoirs + évaluations (dates `JJ/MM` parsées avec
+    l'année de la période via `evalDateToISO`) ; onglet **Agenda** = grille
+    calendrier mensuelle (nav mois, puces séances cliquables, évals colorées,
+    marqueur devoirs, légende). 187 tests backend.
 - [ ] **Lot 7 — Intégration** avec les 2 modules de contenu (à définir).
 
 **Cœur utilisable (0→4 + 6)** ≈ 6,5–11,5 j. **+ Journal (5)** ≈ 3–5 j.
