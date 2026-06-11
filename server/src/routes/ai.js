@@ -1,7 +1,8 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { prisma } from "../prisma.js";
 import { buildBulletinData } from "./students.js";
-import { buildRemarkPrompt, SYSTEM_PROMPT } from "../services/remark.js";
+import { buildRemarkPrompt, SYSTEM_PROMPT, buildTemplateRemark } from "../services/remark.js";
+import { studentTrend } from "./classes.js";
 
 export async function aiRoutes(app) {
   app.post(
@@ -14,13 +15,9 @@ export async function aiRoutes(app) {
       }
 
       const periodCode = request.query.period || "P2";
+      const engine = request.query.engine || "template";
 
-      // Guard: API key must be present before constructing the client
-      if (!process.env.ANTHROPIC_API_KEY) {
-        return reply.code(503).send({ error: "IA non configurée (ANTHROPIC_API_KEY absente)" });
-      }
-
-      // Assemble bulletin context
+      // Assemble bulletin context (needed for both template and IA paths)
       const bulletinData = await buildBulletinData(studentId, periodCode);
       if (!bulletinData) {
         return reply.code(404).send({ error: "Élève introuvable" });
@@ -36,6 +33,7 @@ export async function aiRoutes(app) {
       const amenagements = studentRecord
         ? studentRecord.troubles.map((t) => t.trouble.label)
         : [];
+      const hasAmen = amenagements.length > 0;
 
       // Comportement récent
       const behaviorEntries = await prisma.behaviorEntry.findMany({
@@ -48,6 +46,8 @@ export async function aiRoutes(app) {
         motif: b.motif,
         matiere: b.subject?.nom ?? "—",
       }));
+      const comportementPos = behaviorEntries.filter((b) => b.type === "pos").length;
+      const comportementNeg = behaviorEntries.filter((b) => b.type === "neg").length;
 
       // Compute best and weakest subjects (non-null pondere)
       const withPondere = results.filter((r) => r.pondere != null);
@@ -57,6 +57,29 @@ export async function aiRoutes(app) {
         const sorted = [...withPondere].sort((a, b) => b.pondere - a.pondere);
         best = sorted[0].subject.nom;
         weakest = sorted[sorted.length - 1].subject.nom;
+      }
+
+      // Trend vs previous period
+      const tend = await studentTrend(studentId, periodCode);
+
+      // ── Template path (default, no API key needed) ────────────────────────
+      if (engine !== "ia") {
+        const templateCtx = {
+          prenom: student.prenom,
+          moy,
+          tend: tend ?? 0,
+          best,
+          weakest,
+          hasAmen,
+          comportementPos,
+          comportementNeg,
+        };
+        return { remark: buildTemplateRemark(templateCtx), engine: "template" };
+      }
+
+      // ── IA path (opt-in) ──────────────────────────────────────────────────
+      if (!process.env.ANTHROPIC_API_KEY) {
+        return reply.code(503).send({ error: "IA non configurée (ANTHROPIC_API_KEY absente)" });
       }
 
       // Build prompt context
@@ -96,7 +119,7 @@ export async function aiRoutes(app) {
           .join("")
           .trim();
 
-        return { remark };
+        return { remark, engine: "ia" };
       } catch (e) {
         request.log?.error?.(e);
         return reply.code(502).send({ error: "Échec de la génération IA" });

@@ -143,15 +143,15 @@ describe("POST /api/students/:id/bulletin/remark", () => {
     expect(res.statusCode).toBe(400);
   });
 
-  it("sans ANTHROPIC_API_KEY → 503", async () => {
-    // Save and delete the key to force the no-key path
+  it("engine=ia sans ANTHROPIC_API_KEY → 503", async () => {
+    // With engine=ia the key guard applies; without key → 503
     const savedKey = process.env.ANTHROPIC_API_KEY;
     delete process.env.ANTHROPIC_API_KEY;
 
     try {
       const res = await app.inject({
         method: "POST",
-        url: `/api/students/${studentId}/bulletin/remark?period=P2`,
+        url: `/api/students/${studentId}/bulletin/remark?period=P2&engine=ia`,
         headers: { authorization: `Bearer ${token}` },
       });
       expect(res.statusCode).toBe(503);
@@ -165,28 +165,13 @@ describe("POST /api/students/:id/bulletin/remark", () => {
   });
 
   it("élève inconnu (id=999999) → 404", async () => {
-    // Remove the key so we detect 404 before the AI call is attempted
-    // (if key is missing we'd get 503; we need the missing-key path to come AFTER
-    // the 404 check — but per implementation, 404 is checked AFTER the key guard).
-    // So we set a fake key to get past the key guard and hit the 404.
-    const savedKey = process.env.ANTHROPIC_API_KEY;
-    process.env.ANTHROPIC_API_KEY = "sk-ant-fake-key-for-test";
-
-    try {
-      const res = await app.inject({
-        method: "POST",
-        url: "/api/students/999999/bulletin/remark?period=P2",
-        headers: { authorization: `Bearer ${token}` },
-      });
-      // With a fake key the Anthropic call would fail (502), but buildBulletinData
-      // returns null for unknown student before we reach the AI call → 404.
-      expect(res.statusCode).toBe(404);
-    } finally {
-      if (savedKey !== undefined) {
-        process.env.ANTHROPIC_API_KEY = savedKey;
-      } else {
-        delete process.env.ANTHROPIC_API_KEY;
-      }
-    }
+    // 404 is now checked before the AI path regardless of engine,
+    // so no key manipulation is needed.
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/students/999999/bulletin/remark?period=P2",
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(res.statusCode).toBe(404);
   });
 });
