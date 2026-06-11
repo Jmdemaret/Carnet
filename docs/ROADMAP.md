@@ -74,9 +74,10 @@ contenu) développés séparément.
   - [x] **5.A — Horaire** (fait) : `ScheduleSlot` (jour 1–7, heure début/fin) +
     CRUD (lecture auth / écriture admin) + écran **Journal** (sélecteur de classe,
     grille Lun–Ven, éditeur de créneaux). 161 tests backend.
-  - [ ] **5.B — Journal / séances** : `Session` (occurrences calculées sur la
-    période) + liste à compléter + tiroir (titre / ce qui a été vu / devoirs /
-    échéance).
+  - [x] **5.B — Journal / séances** (fait) : `Session` (occurrences **virtuelles**
+    calculées sur la période depuis l'horaire) + `GET journal` / `PUT sessions`
+    (upsert par créneau+date) / `DELETE` ; onglet **Séances** (liste à compléter +
+    tiroir titre / ce qui a été vu / devoirs / échéance). 178 tests backend.
   - [ ] **5.C — Agenda** : grille calendrier (mois) superposant séances + devoirs
     + évaluations.
 - [ ] **Lot 7 — Intégration** avec les 2 modules de contenu (à définir).
