@@ -1,34 +1,32 @@
-// RemarquesTab.jsx — Onglet "Remarques" avec assistant IA (propose → valider).
+// RemarquesTab.jsx — Onglet "Remarques" avec assistant IA réel (propose → valider).
 import { useState } from "react";
 import { AIChip, Btn, Card, Icon, SubjectDot } from "../components.jsx";
+import { api } from "../api.js";
 
-export function RemarquesTab({ student, results }) {
+export function RemarquesTab({ student, results, period = "P2" }) {
   const valid = results.filter((r) => r.pondere != null);
   const weakest = [...valid].sort((a, b) => a.pondere - b.pondere)[0];
   const best = [...valid].sort((a, b) => b.pondere - a.pondere)[0];
   const prenom = student.prenom || student.p || "L'élève";
-  const moy = student.moy ?? 0;
   const hasAmen = (student.amenagements || []).length > 0;
 
-  const draft =
-    `${prenom} fournit un travail ${moy >= 7 ? "régulier et solide" : moy >= 6 ? "globalement satisfaisant" : "irrégulier"} sur la période. ` +
-    `${best ? `Les résultats en ${best.subject.nom.toLowerCase()} sont encourageants` : ""}${moy < 6 && weakest ? ", mais " + weakest.subject.nom.toLowerCase() + " reste fragile et demande un soutien ciblé" : ""}. ` +
-    `${hasAmen ? "Les aménagements prévus sont mis en place et portent leurs fruits. " : ""}` +
-    `Je l'encourage à poursuivre ses efforts au cours de la prochaine période.`;
-
-  const [state, setState] = useState("empty"); // empty | loading | ready | validated
+  const [state, setState] = useState("empty"); // empty | loading | ready | validated | error
   const [text, setText] = useState("");
+  const [error, setError] = useState(null);
 
   function generate() {
     setState("loading");
-    setTimeout(() => { setText(draft); setState("ready"); }, 1100);
+    setError(null);
+    api(`/students/${student.id}/bulletin/remark?period=${period}`, { method: "POST" })
+      .then((d) => { setText(d.remark); setState("ready"); })
+      .catch((e) => { setError(e.message || "Échec de la génération"); setState("error"); });
   }
 
   return (
     <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) 280px", gap: "var(--gap)", alignItems: "start" }} className="dash-grid">
       <Card>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14, flexWrap: "wrap", gap: 8 }}>
-          <h3 style={{ font: "700 16px/1 var(--font-display)", margin: 0, color: "var(--ink)" }}>Remarque générale — bulletin P2</h3>
+          <h3 style={{ font: "700 16px/1 var(--font-display)", margin: 0, color: "var(--ink)" }}>Remarque générale — bulletin {period}</h3>
           {state === "validated"
             ? <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5, fontWeight: 700, color: "oklch(0.5 0.13 150)" }}><Icon name="check" size={15} stroke={2.4} />Validée</span>
             : <AIChip>Rédaction assistée</AIChip>}
@@ -50,7 +48,15 @@ export function RemarquesTab({ student, results }) {
           <div style={{ padding: "34px 0", textAlign: "center", color: "var(--ink-soft)" }}>
             <div className="spinner" style={{ width: 26, height: 26, border: "3px solid var(--ai-border)", borderTopColor: "var(--ai-ink)",
               borderRadius: "50%", margin: "0 auto 12px", animation: "spin .8s linear infinite" }} />
-            <span style={{ fontSize: 13.5 }}>Analyse des résultats de {prenom}…</span>
+            <span style={{ fontSize: 13.5 }}>L'IA analyse les résultats de {prenom}…</span>
+          </div>
+        )}
+
+        {state === "error" && (
+          <div style={{ border: "1.5px dashed oklch(0.85 0.06 25)", borderRadius: 12, padding: "26px 24px", textAlign: "center", background: "oklch(0.99 0.02 25)" }}>
+            <p style={{ fontSize: 14, color: "oklch(0.5 0.16 25)", fontWeight: 600, margin: "0 0 4px" }}>Génération indisponible</p>
+            <p style={{ fontSize: 13, color: "var(--ink-soft)", margin: "0 0 16px", maxWidth: 420, marginInline: "auto" }}>{error}</p>
+            <Btn kind="ghost" icon="sparkle" onClick={generate}>Réessayer</Btn>
           </div>
         )}
 

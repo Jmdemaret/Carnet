@@ -60,7 +60,7 @@ export function ScreenEleve({ studentId, period }) {
       {tab === "resultats" && <ResultatsTab results={student.results} />}
       {tab === "comportement" && <ComportementTab comportement={student.comportement} />}
       {tab === "amenagements" && <AmenagementsTab amenagements={student.amenagements} />}
-      {tab === "remarques" && <RemarquesTab student={student} results={student.results} />}
+      {tab === "remarques" && <RemarquesTab student={student} results={student.results} period={period} />}
     </div>
   );
 }

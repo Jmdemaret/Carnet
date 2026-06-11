@@ -10,7 +10,7 @@ async function loadStudent(studentId) {
 }
 
 /** Assemble all data needed for a bulletin. Returns null if student not found. */
-async function buildBulletinData(studentId, periodCode) {
+export async function buildBulletinData(studentId, periodCode) {
   const student = await loadStudent(studentId);
   if (!student) return null;
 
