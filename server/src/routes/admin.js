@@ -181,21 +181,25 @@ export async function adminRoutes(app) {
       const sid = Number(request.query.subjectId);
       if (Number.isInteger(sid)) where.subjectId = sid;
     }
-    return prisma.competency.findMany({ where, orderBy: [{ subjectId: "asc" }, { id: "asc" }] });
+    return prisma.competency.findMany({ where, orderBy: [{ subjectId: "asc" }, { niveau: "asc" }, { ordre: "asc" }, { id: "asc" }] });
   });
 
   app.post("/api/admin/competencies", { preHandler: app.requireAdmin }, async (request, reply) => {
-    const { subjectId, theme, comp } = request.body || {};
+    const { subjectId, theme, comp, domaine, niveau, ordre } = request.body || {};
     const sid = Number(subjectId);
     if (!Number.isInteger(sid)) return reply.code(400).send({ error: "subjectId invalide" });
-    if (!theme || typeof theme !== "string" || theme.trim() === "") {
-      return reply.code(400).send({ error: "theme est requis" });
-    }
     if (!comp || typeof comp !== "string" || comp.trim() === "") {
-      return reply.code(400).send({ error: "comp est requis" });
+      return reply.code(400).send({ error: "comp (l'attendu) est requis" });
     }
     const created = await prisma.competency.create({
-      data: { subjectId: sid, theme: theme.trim(), comp: comp.trim() },
+      data: {
+        subjectId: sid,
+        theme: (theme && String(theme).trim()) || (domaine && String(domaine).trim()) || "Général",
+        comp: comp.trim(),
+        domaine: domaine ? String(domaine).trim() : null,
+        niveau: niveau ? String(niveau).trim() : null,
+        ordre: Number.isInteger(Number(ordre)) ? Number(ordre) : 0,
+      },
     });
     return reply.code(201).send(created);
   });
@@ -208,6 +212,9 @@ export async function adminRoutes(app) {
     const data = {};
     if (body.theme !== undefined) data.theme = body.theme;
     if (body.comp !== undefined) data.comp = body.comp;
+    if (body.domaine !== undefined) data.domaine = body.domaine ? String(body.domaine).trim() : null;
+    if (body.niveau !== undefined) data.niveau = body.niveau ? String(body.niveau).trim() : null;
+    if (body.ordre !== undefined) { const o = Number(body.ordre); if (Number.isInteger(o)) data.ordre = o; }
 
     const updated = await prisma.competency.update({ where: { id }, data });
     return updated;
@@ -216,8 +223,33 @@ export async function adminRoutes(app) {
   app.delete("/api/admin/competencies/:id", { preHandler: app.requireAdmin }, async (request, reply) => {
     const id = Number(request.params.id);
     if (!Number.isInteger(id)) return reply.code(400).send({ error: "ID invalide" });
+    await prisma.evaluationCompetency.deleteMany({ where: { competencyId: id } });
     await prisma.competency.delete({ where: { id } });
     return { deleted: id };
+  });
+
+  // Import en masse : une ligne = "Domaine | Niveau | Attendu" (ou "Niveau | Attendu", ou "Attendu").
+  app.post("/api/admin/competencies/bulk", { preHandler: app.requireAdmin }, async (request, reply) => {
+    const { subjectId, text } = request.body || {};
+    const sid = Number(subjectId);
+    if (!Number.isInteger(sid)) return reply.code(400).send({ error: "subjectId invalide" });
+    if (typeof text !== "string" || text.trim() === "") return reply.code(400).send({ error: "text requis" });
+
+    const toCreate = [];
+    let skipped = 0;
+    for (const raw of text.split("\n")) {
+      const line = raw.trim();
+      if (!line) { skipped++; continue; }
+      const parts = line.split("|").map((p) => p.trim());
+      let domaine = null, niveau = null, comp = null, theme = null;
+      if (parts.length >= 3) { domaine = parts[0]; niveau = parts[1]; comp = parts.slice(2).join(" | "); theme = domaine; }
+      else if (parts.length === 2) { niveau = parts[0]; comp = parts[1]; theme = "Général"; }
+      else { comp = parts[0]; theme = "Général"; }
+      if (!comp) { skipped++; continue; }
+      toCreate.push({ subjectId: sid, theme: theme || "Général", comp, domaine, niveau, ordre: toCreate.length });
+    }
+    const created = await prisma.$transaction(toCreate.map((d) => prisma.competency.create({ data: d })));
+    return reply.code(201).send({ created, skipped });
   });
 
   // ──────────────────────────────────────────────

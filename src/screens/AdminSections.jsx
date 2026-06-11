@@ -321,8 +321,10 @@ export function AdminReferentiel() {
   const [loadingComps, setLoadingComps] = useState(false);
   const [error, setError] = useState(null);
   const [add, setAdd] = useState(false);
-  const [draft, setDraft] = useState({ theme: "", comp: "" });
+  const [draft, setDraft] = useState({ domaine: "", niveau: "", comp: "" });
   const [saving, setSaving] = useState(false);
+  const [bulk, setBulk] = useState("");
+  const [importing, setImporting] = useState(false);
 
   useEffect(() => {
     api("/admin/subjects")
@@ -351,16 +353,26 @@ export function AdminReferentiel() {
     try {
       const created = await api("/admin/competencies", {
         method: "POST",
-        body: JSON.stringify({ subjectId: subId, theme: draft.theme, comp: draft.comp }),
+        body: JSON.stringify({ subjectId: subId, domaine: draft.domaine, niveau: draft.niveau, theme: draft.domaine || "Général", comp: draft.comp }),
       });
       setComps((c) => [...c, created]);
       setAdd(false);
-      setDraft({ theme: "", comp: "" });
+      setDraft({ domaine: "", niveau: "", comp: "" });
     } catch (e) {
       setError(e.message);
     } finally {
       setSaving(false);
     }
+  }
+
+  async function importBulk() {
+    if (!canWrite || !bulk.trim()) return;
+    setImporting(true); setError(null);
+    try {
+      const res = await api("/admin/competencies/bulk", { method: "POST", body: JSON.stringify({ subjectId: subId, text: bulk }) });
+      setComps((c) => [...c, ...(res.created || [])]);
+      setBulk("");
+    } catch (e) { setError(e.message); } finally { setImporting(false); }
   }
 
   async function remove(comp) {
@@ -401,8 +413,8 @@ export function AdminReferentiel() {
           <div key={t.id} style={{ display: "flex", alignItems: "center", gap: 13, padding: "12px 18px", borderTop: i ? "1px solid var(--border)" : "none" }}>
             <span style={{ width: 24, height: 24, borderRadius: 7, flex: "none", display: "grid", placeItems: "center", background: "var(--surface-2)", color: "var(--ink-soft)", fontSize: 12, fontWeight: 700, fontFamily: "var(--font-num)" }}>{i + 1}</span>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 600, fontSize: 14, color: "var(--ink)" }}>{t.theme}</div>
-              <div style={{ fontSize: 12.5, color: "var(--ink-soft)" }}>{t.comp}</div>
+              <div style={{ fontWeight: 600, fontSize: 14, color: "var(--ink)" }}>{t.comp}</div>
+              {(t.domaine || t.niveau) && <div style={{ fontSize: 12, color: "var(--ink-soft)" }}>{[t.domaine, t.niveau].filter(Boolean).join(" · ")}</div>}
             </div>
             {canWrite && <button onClick={() => remove(t)} className="btn" style={iconBtn}><Icon name="trash" size={15} /></button>}
           </div>
@@ -410,10 +422,32 @@ export function AdminReferentiel() {
         {!loadingComps && comps.length === 0 && <p style={{ padding: "18px", margin: 0, color: "var(--ink-soft)", fontSize: 13.5 }}>Aucune compétence encodée pour cette matière.</p>}
       </Card>
 
+      {canWrite && (
+        <Card style={{ marginTop: "var(--gap)" }}>
+          <div style={{ fontSize: 12, fontWeight: 700, color: "var(--ink-soft)", textTransform: "uppercase", letterSpacing: 0.4, marginBottom: 6 }}>Importer le programme (collage)</div>
+          <p style={{ fontSize: 12.5, color: "var(--ink-soft)", margin: "0 0 8px" }}>Une ligne par compétence : <b>Domaine | Niveau | Attendu</b> (ex. « Écouter | P3 | Comprendre des consignes simples »). Le domaine et le niveau sont optionnels.</p>
+          <textarea value={bulk} onChange={(e) => setBulk(e.target.value)} rows={6}
+            placeholder={"Écouter | P3 | Comprendre des consignes de classe simples\nLire | P4 | Comprendre un court texte illustré"}
+            style={{ ...inputStyle, width: "100%", resize: "vertical", fontSize: 13, marginBottom: 8 }} />
+          <Btn kind="soft" size="sm" icon="plus" onClick={importBulk} disabled={importing || !bulk.trim()}>{importing ? "Import…" : "Importer"}</Btn>
+        </Card>
+      )}
+
       <Drawer open={add} onClose={() => setAdd(false)} title="Nouvelle compétence" sub={activeSub ? activeSub.nom : ""}
-        footer={<><Btn kind="quiet" onClick={() => setAdd(false)}>Annuler</Btn><Btn kind="primary" icon="check" onClick={saveComp} disabled={saving}>{saving ? "…" : "Ajouter"}</Btn></>}>
-        <FormField label="Thème"><TextInput value={draft.theme} placeholder="ex. Géométrie — triangles" onChange={(e) => setDraft({ ...draft, theme: e.target.value })} /></FormField>
-        <FormField label="Compétence visée" hint="Formulée en « être capable de… »."><TextInput value={draft.comp} placeholder="Appliquer le théorème de Pythagore" onChange={(e) => setDraft({ ...draft, comp: e.target.value })} /></FormField>
+        footer={<><Btn kind="quiet" onClick={() => setAdd(false)}>Annuler</Btn><Btn kind="primary" icon="check" onClick={saveComp} disabled={saving || !draft.comp.trim()}>{saving ? "…" : "Ajouter"}</Btn></>}>
+        <FormField label="Domaine" hint="Activité langagière (langues).">
+          <select value={draft.domaine} onChange={(e) => setDraft({ ...draft, domaine: e.target.value })} style={{ fontFamily: "var(--font-ui)", fontSize: 14, padding: "9px 12px", borderRadius: 10, border: "1px solid var(--border)", background: "var(--surface)", color: "var(--ink)", width: "100%" }}>
+            <option value="">—</option>
+            {["Écouter", "Lire", "Parler", "Écrire"].map((d) => <option key={d} value={d}>{d}</option>)}
+          </select>
+        </FormField>
+        <FormField label="Niveau">
+          <select value={draft.niveau} onChange={(e) => setDraft({ ...draft, niveau: e.target.value })} style={{ fontFamily: "var(--font-ui)", fontSize: 14, padding: "9px 12px", borderRadius: 10, border: "1px solid var(--border)", background: "var(--surface)", color: "var(--ink)", width: 120 }}>
+            <option value="">—</option>
+            {["P3", "P4", "P5", "P6"].map((n) => <option key={n} value={n}>{n}</option>)}
+          </select>
+        </FormField>
+        <FormField label="Attendu / compétence" hint="Ce que l'élève doit être capable de faire."><TextInput value={draft.comp} placeholder="Comprendre des consignes de classe simples" onChange={(e) => setDraft({ ...draft, comp: e.target.value })} /></FormField>
       </Drawer>
     </div>
   );

@@ -172,11 +172,20 @@ function EvalDrawer({ open, onClose, onSaved, editingEval, subId, period, klassI
   const [sections, setSections] = useState([{ titre: "", pointsMax: "" }]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
+  const [competencyIds, setCompetencyIds] = useState([]);
+  const [comps, setComps] = useState([]);
+
+  // Catalogue des compétences de la matière (programme)
+  useEffect(() => {
+    if (!open || !subId) return;
+    api(`/admin/competencies?subjectId=${subId}`).then(setComps).catch(() => setComps([]));
+  }, [open, subId]);
 
   // Initialiser le formulaire quand le drawer s'ouvre
   useEffect(() => {
     if (!open) return;
     setError(null);
+    setCompetencyIds(isEdit ? (editingEval.competencyIds || []) : []);
     if (isEdit) {
       setTitre(editingEval.titre || "");
       setType(editingEval.type || "form");
@@ -225,6 +234,7 @@ function EvalDrawer({ open, onClose, onSaved, editingEval, subId, period, klassI
         type,
         date: date.trim(),
         ponderation: Number(ponderation),
+        competencyIds,
       };
       if (sectionsOn) {
         const validSections = sections
@@ -289,6 +299,25 @@ function EvalDrawer({ open, onClose, onSaved, editingEval, subId, period, klassI
       <FormField label="Pondération (%)" hint="Part de cette évaluation dans la moyenne de la période.">
         <TextInput type="number" value={ponderation} onChange={(e) => setPonderation(e.target.value)} min={0} max={100} step={1} style={{ width: 100 }} />
       </FormField>
+
+      {comps.length > 0 && (
+        <FormField label="Programme couvert" hint="Coche les compétences que cette évaluation évalue (visible dans Programme & couverture).">
+          <div style={{ maxHeight: 200, overflowY: "auto", border: "1px solid var(--border)", borderRadius: 10, padding: "4px 4px" }}>
+            {comps.map((c) => {
+              const on = competencyIds.includes(c.id);
+              return (
+                <label key={c.id} style={{ display: "flex", gap: 8, alignItems: "flex-start", padding: "6px 8px", cursor: "pointer", fontSize: 13 }}>
+                  <input type="checkbox" checked={on} onChange={() => setCompetencyIds((prev) => on ? prev.filter((x) => x !== c.id) : [...prev, c.id])} style={{ marginTop: 2 }} />
+                  <span>
+                    <span style={{ color: "var(--ink)" }}>{c.comp}</span>
+                    {(c.domaine || c.niveau) && <span style={{ color: "var(--ink-soft)", fontSize: 11.5 }}> · {[c.domaine, c.niveau].filter(Boolean).join(" ")}</span>}
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        </FormField>
+      )}
 
       {/* Toggle sections */}
       <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 18 }}>
