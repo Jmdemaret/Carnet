@@ -18,7 +18,18 @@ export async function authPlugin(app) {
     } catch {
       return reply.code(401).send({ error: "Non authentifié" });
     }
-    if (request.user.isAdmin !== true) {
+    // Résout le droit admin courant EN BASE (résilient à un jeton ancien émis
+    // avant l'ajout du claim isAdmin, et reflète une révocation immédiate).
+    let isAdmin = request.user.isAdmin === true;
+    try {
+      const u = await prisma.user.findUnique({ where: { id: request.user.id }, select: { isAdmin: true, actif: true } });
+      if (!u) return reply.code(401).send({ error: "Compte introuvable" });
+      if (!u.actif) return reply.code(403).send({ error: "Compte désactivé" });
+      isAdmin = u.isAdmin === true; // la base fait foi, pas le claim du jeton
+    } catch {
+      // DB indisponible : on retombe sur le claim du jeton (résilience).
+    }
+    if (!isAdmin) {
       return reply.code(403).send({ error: "Accès refusé" });
     }
   });

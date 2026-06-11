@@ -21,6 +21,14 @@ beforeAll(async () => {
   klassId = classes.find((c) => c.nom === "3e B").id;
   const subjects = (await app.inject({ method: "GET", url: "/api/subjects", headers: auth() })).json();
   subjectId = subjects.find((s) => s.nom === "Mathématiques").id;
+
+  // Crée un créneau (lundi) pour que l'agenda ait des séances à agréger
+  // (la base de test est vierge : pas d'horaire de démo).
+  const slot = (await app.inject({
+    method: "POST", url: `/api/classes/${klassId}/schedule`, headers: auth(),
+    payload: { weekday: 1, startTime: "09:00", endTime: "09:50" },
+  })).json();
+  cleanup.slotIds.push(slot.id);
 });
 
 afterAll(async () => {
