@@ -354,7 +354,7 @@ export async function studentRoutes(app) {
         pondere: r.pondere,
         evals: evalsBySubject[r.subject.id] || [],
       })),
-      comportement: behavior.map((b) => ({ date: b.date, type: b.type, motif: b.motif, matiere: b.subject ? b.subject.nom : "—", note: b.note })),
+      comportement: behavior.map((b) => ({ id: b.id, date: b.date, type: b.type, motif: b.motif, subjectId: b.subjectId, matiere: b.subject ? b.subject.nom : "—", note: b.note })),
     };
   });
 
