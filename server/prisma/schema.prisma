@@ -62,6 +62,17 @@ model Klass {
   subjects      ClassSubject[]
   students      Student[]
   evaluations   Evaluation[]
+  scheduleSlots ScheduleSlot[]
+}
+
+model ScheduleSlot {
+  id        Int     @id @default(autoincrement())
+  klassId   Int
+  weekday   Int     // 1 = lundi … 7 = dimanche (ISO 8601)
+  startTime String  // "09:00"
+  endTime   String? // "09:50" (optionnel)
+  ordre     Int     @default(0)
+  klass     Klass   @relation(fields: [klassId], references: [id])
 }
 
 model ClassSubject {
