@@ -39,6 +39,11 @@ Tous les comptes seedés partagent le mot de passe **carnet2026**
 - `DATABASE_URL="file:./dev.db"` est résolu **relativement à `server/prisma/`**
   (emplacement du schéma), donc la base vit dans `server/prisma/dev.db`.
 - `server/.env` est gitignored. Voir `server/.env.example` pour le gabarit.
+- **IA (Phase 2.A)** : la génération de remarques de bulletin appelle l'API
+  Anthropic (modèle `claude-haiku-4-5`). Renseigner `ANTHROPIC_API_KEY` dans
+  `server/.env` pour l'activer ; sans clé, l'endpoint
+  `POST /api/students/:id/bulletin/remark` renvoie 503 et l'UI affiche
+  « IA non configurée ». La clé reste côté serveur (jamais exposée au frontend).
 
 ## Notes
 
