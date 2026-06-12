@@ -669,6 +669,10 @@ export function AdminUsers() {
   const [saving, setSaving] = useState(false);
   const [roles, setRoles] = useState([]);
   const [rolesError, setRolesError] = useState(null);
+  const [subjects, setSubjects] = useState([]);
+  const [edit, setEdit] = useState(null);
+  const [editDraft, setEditDraft] = useState(null);
+  const [editSaving, setEditSaving] = useState(false);
 
   useEffect(() => {
     api("/admin/users")
@@ -678,6 +682,7 @@ export function AdminUsers() {
     api("/admin/roles")
       .then((data) => setRoles(data))
       .catch((e) => setRolesError(e.message));
+    api("/admin/subjects").then(setSubjects).catch(() => {});
   }, []);
 
   async function save() {
@@ -738,6 +743,20 @@ export function AdminUsers() {
     }
   }
 
+  function openEdit(u) {
+    setEdit(u);
+    setEditDraft({ nom: u.nom, role: u.role, scope: u.scope || "", subjectIds: u.subjectIds || [] });
+  }
+  async function saveEdit() {
+    if (!canWrite || !edit) return;
+    setEditSaving(true); setError(null);
+    try {
+      const updated = await api(`/admin/users/${edit.id}`, { method: "PUT", body: JSON.stringify(editDraft) });
+      setStaff((s) => s.map((x) => x.id === updated.id ? updated : x));
+      setEdit(null);
+    } catch (e) { setError(e.message); } finally { setEditSaving(false); }
+  }
+
   const perms = [
     { l: "Cotes & évaluations", r: ["direction", "titulaire", "enseignant"] },
     { l: "Bulletins", r: ["direction", "titulaire"] },
@@ -775,8 +794,14 @@ export function AdminUsers() {
                   )}
                 </div>
                 <div style={{ fontSize: 12.5, color: "var(--ink-soft)" }}>{u.email}{u.scope ? ` · ${u.scope}` : ""}</div>
+                {u.subjectIds?.length > 0 && (
+                  <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 4 }}>
+                    {u.subjectIds.map((sid) => { const sub = subjects.find((x) => x.id === sid); return sub ? <span key={sid} style={{ fontSize: 10.5, fontWeight: 700, padding: "1px 7px", borderRadius: 6, background: "var(--surface-2)", color: "var(--ink-soft)" }}>{sub.abbr || sub.nom}</span> : null; })}
+                  </div>
+                )}
               </div>
               <span style={{ fontSize: 11.5, fontWeight: 700, padding: "3px 10px", borderRadius: 999, color: `oklch(0.4 0.12 ${role.c})`, background: `oklch(0.95 0.04 ${role.c})` }}>{role.label}</span>
+              {canWrite && <button className="btn" style={iconBtn} title="Modifier le profil" onClick={() => openEdit(u)}><Icon name="edit" size={15} /></button>}
               {canWrite && (
                 <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                   <span style={{ fontSize: 11.5, color: "var(--ink-soft)", fontWeight: 600 }}>Admin</span>
@@ -845,6 +870,37 @@ export function AdminUsers() {
         </FormField>
         <FormField label="Périmètre" hint="Classe ou matière concernée."><TextInput value={draft.scope} placeholder="ex. 3e B · Sciences" onChange={(e) => setDraft({ ...draft, scope: e.target.value })} /></FormField>
         <p style={{ fontSize: 12.5, color: "var(--ink-soft)" }}>Mot de passe initial : <b>carnet2026</b></p>
+      </Drawer>
+
+      <Drawer open={!!edit} onClose={() => setEdit(null)} title={edit ? `Modifier ${edit.nom}` : ""}
+        sub="Profil et matières couvertes (un professeur principal peut en couvrir plusieurs)."
+        footer={<><Btn kind="quiet" onClick={() => setEdit(null)}>Annuler</Btn><Btn kind="primary" icon="check" onClick={saveEdit} disabled={editSaving || !editDraft?.nom?.trim()}>{editSaving ? "…" : "Enregistrer"}</Btn></>}>
+        {editDraft && (
+          <div>
+            <FormField label="Nom complet"><TextInput value={editDraft.nom} onChange={(e) => setEditDraft({ ...editDraft, nom: e.target.value })} /></FormField>
+            <FormField label="Rôle" hint={ROLES[editDraft.role]?.desc || ""}>
+              <select value={editDraft.role} onChange={(e) => setEditDraft({ ...editDraft, role: e.target.value })} style={inputStyle}>
+                {Object.keys(ROLES).map((rk) => <option key={rk} value={rk}>{ROLES[rk].label}</option>)}
+              </select>
+            </FormField>
+            <FormField label="Périmètre" hint="Classe ou matière concernée."><TextInput value={editDraft.scope} onChange={(e) => setEditDraft({ ...editDraft, scope: e.target.value })} /></FormField>
+            <FormField label="Matières couvertes" hint="Coche toutes les matières enseignées par ce profil.">
+              <div style={{ border: "1px solid var(--border)", borderRadius: 10, padding: 4, maxHeight: 220, overflowY: "auto" }}>
+                {subjects.length === 0 && <p style={{ fontSize: 13, color: "var(--ink-soft)", margin: 8 }}>Aucune matière.</p>}
+                {subjects.filter((sub) => sub.active !== false || editDraft.subjectIds.includes(sub.id)).map((sub) => {
+                  const on = editDraft.subjectIds.includes(sub.id);
+                  return (
+                    <label key={sub.id} style={{ display: "flex", gap: 8, alignItems: "center", padding: "6px 8px", cursor: "pointer", fontSize: 13.5 }}>
+                      <input type="checkbox" checked={on} onChange={() => setEditDraft((d) => ({ ...d, subjectIds: on ? d.subjectIds.filter((x) => x !== sub.id) : [...d.subjectIds, sub.id] }))} />
+                      <span style={{ color: "var(--ink)" }}>{sub.nom}</span>
+                      {sub.active === false && <span style={{ fontSize: 11, color: "var(--ink-soft)" }}>(inactive)</span>}
+                    </label>
+                  );
+                })}
+              </div>
+            </FormField>
+          </div>
+        )}
       </Drawer>
     </div>
   );

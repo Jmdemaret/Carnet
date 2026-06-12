@@ -266,6 +266,16 @@ model BulletinAnnex {
   @@unique([studentId, periodId, subjectId])
 }
 
+// Matières enseignées par un utilisateur (professeur). En primaire, le titulaire
+// couvre souvent plusieurs matières. Table de liaison N-N (sans relations Prisma).
+model UserSubject {
+  id        Int @id @default(autoincrement())
+  userId    Int
+  subjectId Int
+
+  @@unique([userId, subjectId])
+}
+
 // Sauvegarde nommée : instantané complet de la base à un instant T.
 // Sert de backup, de restauration et de retour en arrière. Cette table est
 // elle-même EXCLUE des dumps/restaurations pour que l'historique survive.
