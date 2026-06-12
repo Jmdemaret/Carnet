@@ -116,9 +116,14 @@ contenu) développés séparément.
 - [x] **Bulletin en pourcentage** : « Savoir faire » = **somme des points obtenus /
   somme des pondérations × 100** (`periodPercent`). Endpoint `bulletin-annuel`.
 - [x] **Design du bulletin papier recréé** : grille `NEERLANDAIS × Périodes`
-  (Savoir faire %, Savoir être → Comportement/Matériel = **N/A** faute de données),
-  puis **Observations — Remarques** par période + colonne **Signature des parents**.
-  Imprimable (Enregistrer en PDF via le navigateur).
+  (Savoir faire %, Savoir être → Comportement/Matériel), puis
+  **Observations — Remarques** par période + colonne **Signature des parents**.
+- [x] **Comportement / Matériel éditables + repris de l'Excel** : modèle
+  `BulletinAnnex` (TB/B/S/F, vide = **N/A**) ; cases modifiables au bulletin
+  (enregistrement auto) ; import des colonnes Comportement/Matériel des fichiers
+  Excel (179 appréciations, en P3 ; P2/P4 vides → N/A).
+- [x] **PDF serveur au nouveau design** : `GET /bulletin/pdf` génère le bulletin
+  annuel en % (PDFKit), bouton **Télécharger le PDF** réactivé.
 - [ ] **Journal détaillé des changements + annulation fine** (action par action) :
   option retenue « **les deux, snapshots d'abord** » → snapshots livrés ; le journal
   par champ reste à faire si le besoin se confirme.
@@ -144,11 +149,12 @@ contenu) développés séparément.
 8. ~~**Export / sauvegarde** des données du prof~~ → **fait** (sauvegardes
    complètes JSON, voir section « Gestion des données »). Reste éventuel : export CSV.
 9. **Import roster par fichier** (CSV/Excel) en plus du collage.
-10. **PDF serveur au nouveau design** : `/bulletin/pdf` génère encore l'ancienne
-    mise en page (par période, multi-matières). Aligner sur le bulletin papier
-    annuel (%) ou s'appuyer uniquement sur « Imprimer → Enregistrer en PDF ».
-11. **Comportement / Matériel saisissables** au bulletin : aujourd'hui « N/A »
-    faute de données — permettre une appréciation par période (ex. TB / B / S / I).
+10. ~~**PDF serveur au nouveau design**~~ → **fait** : `/bulletin/pdf` génère le
+    bulletin annuel en % (PDFKit `buildAnnualBulletinPdf`). Reste : retirer
+    l'ancien `buildBulletinPdf` (code mort, ~250 lignes).
+11. ~~**Comportement / Matériel saisissables**~~ → **fait** : `BulletinAnnex`
+    (TB/B/S/F, vide = N/A), éditables au bulletin + **repris de l'Excel** à
+    l'import (présents en P3 ; P2/P4 vides → N/A).
 12. **Observations par période stockées** : champ de remarque par période et par
     élève en base (au lieu d'une case vierge à remplir à la main), avec pré-remplissage IA optionnel.
 13. **Sauvegarde automatique avant opérations risquées** (import, suppression de
