@@ -252,3 +252,14 @@ model ParentMessage {
   broadcast Boolean  @default(false)
   student   Student? @relation(fields: [studentId], references: [id])
 }
+
+// Configuration de l'assistant IA (ligne unique). La clé est stockée localement
+// (SQLite), jamais renvoyée en clair au client.
+model AiConfig {
+  id        Int      @id @default(autoincrement())
+  provider  String   @default("anthropic") // anthropic | gemini
+  apiKey    String?
+  model     String?
+  enabled   Boolean  @default(false)
+  updatedAt DateTime @updatedAt
+}

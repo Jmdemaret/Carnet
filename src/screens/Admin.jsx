@@ -206,6 +206,23 @@ function AdminParams() {
   }
   useEffect(() => { load(); }, []);
 
+  // Config IA
+  const [ai, setAi] = useState({ provider: "anthropic", model: "", enabled: false, hasKey: false, keyHint: "" });
+  const [aiKey, setAiKey] = useState("");
+  const [aiSaving, setAiSaving] = useState(false);
+  const [aiMsg, setAiMsg] = useState(null);
+  useEffect(() => { api("/admin/ai-config").then(setAi).catch(() => {}); }, []);
+  async function saveAi() {
+    if (!canWrite) return;
+    setAiSaving(true); setAiMsg(null); setError(null);
+    try {
+      const payload = { provider: ai.provider, model: ai.model, enabled: ai.enabled };
+      if (aiKey.trim()) payload.apiKey = aiKey.trim();
+      const res = await api("/admin/ai-config", { method: "PUT", body: JSON.stringify(payload) });
+      setAi(res); setAiKey(""); setAiMsg("Configuration enregistrée.");
+    } catch (e) { setError(e.message); } finally { setAiSaving(false); }
+  }
+
   function openEdit(p) {
     setEdit(p);
     setDraft({ label: p.label, debut: (p.debut || "").slice(0, 10), fin: (p.fin || "").slice(0, 10), anneeScolaire: p.anneeScolaire, courante: p.courante });
@@ -249,6 +266,42 @@ function AdminParams() {
             {canWrite && <button className="btn" style={iconBtn} onClick={() => openEdit(p)} title="Modifier la période"><Icon name="edit" size={15} /></button>}
           </div>
         ))}
+      </Card>
+
+      <Card>
+        <h3 style={{ font: "700 16px/1 var(--font-display)", margin: "0 0 4px", color: "var(--ink)" }}>Assistant IA</h3>
+        <p style={{ fontSize: 12.5, color: "var(--ink-soft)", margin: "0 0 14px" }}>
+          Fournisseur et clé pour la génération des remarques. Par défaut, les remarques sont rédigées <b>sans IA</b> (gabarit) ; l'IA reste optionnelle. La clé est stockée localement sur ton serveur.
+        </p>
+        {!canWrite ? <span style={{ fontSize: 12, color: "var(--ink-soft)", fontStyle: "italic" }}>Réservé aux administrateurs</span> : (
+          <div style={{ display: "flex", flexDirection: "column", gap: 13, maxWidth: 460 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+              <span style={{ fontSize: 13.5, fontWeight: 600, color: "var(--ink-soft)", width: 110 }}>Fournisseur</span>
+              <select value={ai.provider} onChange={(e) => setAi({ ...ai, provider: e.target.value })} style={{ ...paramDateStyle, width: 200 }}>
+                <option value="anthropic">Anthropic (Claude)</option>
+                <option value="gemini">Google Gemini</option>
+              </select>
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+              <span style={{ fontSize: 13.5, fontWeight: 600, color: "var(--ink-soft)", width: 110 }}>Modèle</span>
+              <TextInput value={ai.model} placeholder={ai.provider === "gemini" ? "gemini-2.0-flash" : "claude-haiku-4-5"} onChange={(e) => setAi({ ...ai, model: e.target.value })} style={{ width: 220 }} />
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+              <span style={{ fontSize: 13.5, fontWeight: 600, color: "var(--ink-soft)", width: 110 }}>Clé API</span>
+              <input type="password" value={aiKey} onChange={(e) => setAiKey(e.target.value)}
+                placeholder={ai.hasKey ? `Enregistrée (${ai.keyHint}) — saisir pour remplacer` : "Colle ta clé API"}
+                style={{ ...paramDateStyle, width: 280 }} />
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+              <span style={{ fontSize: 13.5, fontWeight: 600, color: "var(--ink-soft)", width: 110 }}>Activer l'IA</span>
+              <Switch on={ai.enabled} onClick={() => setAi({ ...ai, enabled: !ai.enabled })} />
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 4 }}>
+              <Btn kind="primary" icon="check" onClick={saveAi} disabled={aiSaving}>{aiSaving ? "…" : "Enregistrer"}</Btn>
+              {aiMsg && <span style={{ fontSize: 13, color: "oklch(0.5 0.13 150)" }}>{aiMsg}</span>}
+            </div>
+          </div>
+        )}
       </Card>
 
       <Drawer open={!!edit} onClose={() => setEdit(null)} title={edit ? `Période ${edit.code}` : ""}

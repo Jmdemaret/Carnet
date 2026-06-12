@@ -155,7 +155,7 @@ describe("POST /api/students/:id/bulletin/remark", () => {
         headers: { authorization: `Bearer ${token}` },
       });
       expect(res.statusCode).toBe(503);
-      expect(res.json().error).toMatch(/ANTHROPIC_API_KEY/);
+      expect(res.json().error).toMatch(/non configurée/i);
     } finally {
       // Always restore
       if (savedKey !== undefined) {
