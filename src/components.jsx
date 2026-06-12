@@ -30,6 +30,7 @@ const PATHS = {
   shield: "M12 3l7 2.5v5.5c0 4.2-2.9 7.4-7 8.5-4.1-1.1-7-4.3-7-8.5V5.5z",
   grid: "M4 5h7v7H4zM13 5h7v7h-7zM4 14h7v6H4zM13 14h7v6h-7z",
   trash: "M5 7h14M9 7V5h6v2M7 7l1 13h8l1-13",
+  download: "M12 4v10M8 11l4 4 4-4M5 20h14",
   close: "M6 6l12 12M18 6L6 18",
   dot: "M12 12h.01",
 };
@@ -203,8 +204,8 @@ export function SegTabs({ tabs, value, onChange, size = "md" }) {
 }
 
 /* ---------- Bouton ---------- */
-export function Btn({ children, kind = "ghost", icon, onClick, size = "md", style = {}, title }) {
-  const base = { display: "inline-flex", alignItems: "center", gap: 7, cursor: "pointer", fontWeight: 600,
+export function Btn({ children, kind = "ghost", icon, onClick, size = "md", style = {}, title, disabled = false }) {
+  const base = { display: "inline-flex", alignItems: "center", gap: 7, cursor: disabled ? "not-allowed" : "pointer", fontWeight: 600,
     fontFamily: "var(--font-ui)", borderRadius: 10, transition: "all .15s", whiteSpace: "nowrap",
     padding: size === "sm" ? "6px 11px" : "9px 15px", fontSize: size === "sm" ? 13 : 14, border: "1px solid transparent" };
   const kinds = {
@@ -212,10 +213,12 @@ export function Btn({ children, kind = "ghost", icon, onClick, size = "md", styl
     soft:    { background: "var(--primary-soft)", color: "var(--primary-ink)" },
     ghost:   { background: "var(--surface)", color: "var(--ink)", borderColor: "var(--border)" },
     quiet:   { background: "transparent", color: "var(--ink-soft)" },
+    danger:  { background: "oklch(0.55 0.2 25)", color: "white", boxShadow: "0 1px 2px rgba(0,0,0,.12)" },
     ai:      { background: "var(--ai-soft)", color: "var(--ai-ink)", border: "1px solid var(--ai-border)" },
   };
   return (
-    <button title={title} onClick={onClick} className="btn" style={{ ...base, ...kinds[kind], ...style }}>
+    <button title={title} onClick={onClick} disabled={disabled} className="btn"
+      style={{ ...base, ...kinds[kind], ...(disabled ? { opacity: 0.45, cursor: "not-allowed" } : null), ...style }}>
       {icon && <Icon name={icon} size={size === "sm" ? 14 : 16} stroke={2} />}
       {children}
     </button>

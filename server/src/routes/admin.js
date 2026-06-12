@@ -1,5 +1,6 @@
 import bcrypt from "bcryptjs";
 import { prisma } from "../prisma.js";
+import { dumpAll, restoreAll, looksLikeDump } from "../services/snapshot.js";
 
 const VALID_ROLES = ["direction", "titulaire", "enseignant", "educateur"];
 const VALID_CATEGORIES = ["pos", "neg", "neutre"];
@@ -200,6 +201,91 @@ export async function adminRoutes(app) {
     ]);
     return { deleted: id, nom: klass.nom };
   });
+
+  // ──────────────────────────────────────────────
+  // SNAPSHOTS (sauvegardes complètes : backup / restauration / retour arrière)
+  // ──────────────────────────────────────────────
+
+  // Métadonnées seulement (jamais le payload, qui peut être volumineux).
+  const SNAP_META = { id: true, label: true, createdAt: true, kind: true, sizeBytes: true, counts: true };
+
+  app.get("/api/admin/snapshots", { preHandler: app.requireAdmin }, async () => {
+    const rows = await prisma.snapshot.findMany({ orderBy: { createdAt: "desc" }, select: SNAP_META });
+    return rows.map((r) => ({ ...r, counts: safeParse(r.counts) }));
+  });
+
+  // Crée une sauvegarde nommée de l'état actuel.
+  app.post("/api/admin/snapshots", { preHandler: app.requireAdmin }, async (request, reply) => {
+    const label = String(request.body?.label || "").trim();
+    if (!label) return reply.code(400).send({ error: "Un libellé est requis" });
+    const snap = await createSnapshot(label, "manuelle");
+    return reply.code(201).send({ ...snap, counts: safeParse(snap.counts) });
+  });
+
+  // Télécharge le contenu complet d'une sauvegarde (fichier JSON ré-importable).
+  app.get("/api/admin/snapshots/:id/download", { preHandler: app.requireAdmin }, async (request, reply) => {
+    const id = Number(request.params.id);
+    const snap = await prisma.snapshot.findUnique({ where: { id } });
+    if (!snap) return reply.code(404).send({ error: "Sauvegarde introuvable" });
+    const safe = snap.label.replace(/[^a-z0-9_-]+/gi, "-").slice(0, 40);
+    reply.header("Content-Type", "application/json; charset=utf-8");
+    reply.header("Content-Disposition", `attachment; filename="carnet-${safe}-${snap.id}.json"`);
+    return snap.payload; // déjà du JSON sérialisé
+  });
+
+  // Importe un fichier de sauvegarde : l'ajoute à la liste (sans restaurer).
+  app.post("/api/admin/snapshots/import", { preHandler: app.requireAdmin }, async (request, reply) => {
+    const label = String(request.body?.label || "").trim() || "Import";
+    const data = request.body?.data;
+    if (!looksLikeDump(data)) return reply.code(400).send({ error: "Fichier de sauvegarde invalide" });
+    const counts = {};
+    for (const [t, lbl] of [["klass", "classes"], ["student", "eleves"], ["evaluation", "evaluations"], ["grade", "cotes"], ["competency", "competences"], ["session", "seances"], ["behaviorEntry", "comportement"]]) {
+      counts[lbl] = Array.isArray(data[t]) ? data[t].length : 0;
+    }
+    const json = JSON.stringify(data);
+    const snap = await prisma.snapshot.create({
+      data: { label, kind: "import", sizeBytes: Buffer.byteLength(json, "utf8"), counts: JSON.stringify(counts), payload: json },
+      select: SNAP_META,
+    });
+    return reply.code(201).send({ ...snap, counts: safeParse(snap.counts) });
+  });
+
+  // Restaure une sauvegarde (retour arrière). Crée d'abord une sauvegarde
+  // automatique « avant restauration » pour ne jamais perdre l'état courant.
+  app.post("/api/admin/snapshots/:id/restore", { preHandler: app.requireAdmin }, async (request, reply) => {
+    const id = Number(request.params.id);
+    const snap = await prisma.snapshot.findUnique({ where: { id } });
+    if (!snap) return reply.code(404).send({ error: "Sauvegarde introuvable" });
+    let data;
+    try { data = JSON.parse(snap.payload); } catch { return reply.code(422).send({ error: "Sauvegarde corrompue" }); }
+    if (!looksLikeDump(data)) return reply.code(422).send({ error: "Sauvegarde corrompue" });
+
+    const safety = await createSnapshot(`Avant restauration — ${snap.label}`, "auto");
+    try {
+      await restoreAll(prisma, data);
+    } catch (e) {
+      return reply.code(500).send({ error: "Échec de la restauration", detail: String(e?.message || e) });
+    }
+    return { restored: id, label: snap.label, safetyId: safety.id };
+  });
+
+  app.delete("/api/admin/snapshots/:id", { preHandler: app.requireAdmin }, async (request, reply) => {
+    const id = Number(request.params.id);
+    const snap = await prisma.snapshot.findUnique({ where: { id } });
+    if (!snap) return reply.code(404).send({ error: "Sauvegarde introuvable" });
+    await prisma.snapshot.delete({ where: { id } });
+    return { deleted: id };
+  });
+
+  async function createSnapshot(label, kind) {
+    const { counts, sizeBytes, data } = await dumpAll(prisma);
+    return prisma.snapshot.create({
+      data: { label, kind, sizeBytes, counts: JSON.stringify(counts), payload: JSON.stringify(data) },
+      select: SNAP_META,
+    });
+  }
+
+  function safeParse(s) { try { return JSON.parse(s); } catch { return {}; } }
 
   // ──────────────────────────────────────────────
   // COMPETENCIES

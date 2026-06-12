@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { Btn, Card, Drawer, FormField, Icon, SectionTitle, SegTabs, SubjectDot, Switch, TextInput, iconBtn } from "../components.jsx";
 import { subjColor, subjSoft } from "../data.js";
-import { api } from "../api.js";
+import { api, getToken } from "../api.js";
 import { useAuth } from "../auth.jsx";
 import { AdminClasses, AdminMotifs, AdminProfils, AdminReferentiel, AdminUsers } from "./AdminSections.jsx";
 
@@ -304,6 +304,8 @@ function AdminParams() {
         )}
       </Card>
 
+      <SnapshotsCard canWrite={canWrite} />
+
       <Drawer open={!!edit} onClose={() => setEdit(null)} title={edit ? `Période ${edit.code}` : ""}
         sub="Dates et libellé de la période (utilisés pour les bulletins et l'agenda)."
         footer={<><Btn kind="quiet" onClick={() => setEdit(null)}>Annuler</Btn><Btn kind="primary" icon="check" onClick={save} disabled={saving || !draft?.label?.trim() || !draft?.debut || !draft?.fin}>{saving ? "…" : "Enregistrer"}</Btn></>}>
@@ -327,3 +329,144 @@ function AdminParams() {
   );
 }
 const paramDateStyle = { fontFamily: "var(--font-ui)", fontSize: 14, padding: "9px 12px", borderRadius: 10, border: "1px solid var(--border)", background: "var(--surface)", color: "var(--ink)", width: 180 };
+
+const fmtSize = (b) => (b == null ? "" : b < 1024 ? `${b} o` : b < 1048576 ? `${Math.round(b / 1024)} Ko` : `${(b / 1048576).toFixed(1)} Mo`);
+const fmtWhen = (iso) => (iso ? `${dmy(iso)} à ${String(iso).slice(11, 16)}` : "—");
+const countsLine = (c) => {
+  if (!c) return "";
+  const parts = [];
+  if (c.eleves != null) parts.push(`${c.eleves} élèves`);
+  if (c.evaluations != null) parts.push(`${c.evaluations} évals`);
+  if (c.cotes != null) parts.push(`${c.cotes} cotes`);
+  return parts.join(" · ");
+};
+
+// Sauvegardes complètes : enregistrer un instantané, restaurer (retour arrière),
+// télécharger un fichier de backup, ré-importer un fichier.
+function SnapshotsCard({ canWrite }) {
+  const [snaps, setSnaps] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [msg, setMsg] = useState(null);
+  const [label, setLabel] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [restoreTarget, setRestoreTarget] = useState(null);
+  const [restoreText, setRestoreText] = useState("");
+  const [restoring, setRestoring] = useState(false);
+
+  function load() {
+    setLoading(true);
+    api("/admin/snapshots").then(setSnaps).catch((e) => setError(e.message)).finally(() => setLoading(false));
+  }
+  useEffect(() => { load(); }, []);
+
+  async function createSnap() {
+    if (!canWrite || !label.trim()) return;
+    setBusy(true); setError(null); setMsg(null);
+    try { await api("/admin/snapshots", { method: "POST", body: JSON.stringify({ label: label.trim() }) }); setLabel(""); setMsg("Sauvegarde enregistrée."); load(); }
+    catch (e) { setError(e.message); } finally { setBusy(false); }
+  }
+
+  async function download(s) {
+    try {
+      const res = await fetch(`/api/admin/snapshots/${s.id}/download`, { headers: { authorization: `Bearer ${getToken()}` } });
+      if (!res.ok) throw new Error(`Erreur ${res.status}`);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = `carnet-sauvegarde-${s.id}.json`; document.body.appendChild(a); a.click(); a.remove();
+      URL.revokeObjectURL(url);
+    } catch (e) { setError(e.message); }
+  }
+
+  function onImportFile(e) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async () => {
+      setError(null); setMsg(null);
+      try {
+        const data = JSON.parse(String(reader.result));
+        await api("/admin/snapshots/import", { method: "POST", body: JSON.stringify({ label: file.name.replace(/\.json$/i, ""), data }) });
+        setMsg("Fichier importé — disponible ci-dessous, prêt à être restauré."); load();
+      } catch (err) { setError("Import impossible : " + err.message); }
+    };
+    reader.readAsText(file);
+  }
+
+  async function doRestore() {
+    if (!restoreTarget || restoreText.trim().toUpperCase() !== "RESTAURER") return;
+    setRestoring(true); setError(null);
+    try {
+      await api(`/admin/snapshots/${restoreTarget.id}/restore`, { method: "POST" });
+      // Les données en mémoire (classes, élèves…) sont obsolètes : on recharge l'app.
+      window.location.reload();
+    } catch (e) { setError(e.message); setRestoring(false); }
+  }
+
+  async function deleteSnap(s) {
+    setError(null);
+    try { await api(`/admin/snapshots/${s.id}`, { method: "DELETE" }); load(); }
+    catch (e) { setError(e.message); }
+  }
+
+  return (
+    <Card pad={false}>
+      <div style={{ padding: "16px 18px 6px" }}>
+        <h3 style={{ font: "700 16px/1 var(--font-display)", margin: "0 0 4px", color: "var(--ink)" }}>Sauvegardes & restauration</h3>
+        <p style={{ fontSize: 12.5, color: "var(--ink-soft)", margin: 0 }}>
+          Une sauvegarde est un instantané <b>complet</b> de la base. Restaurer remplace toutes les données par celles de la sauvegarde (retour arrière). Une sauvegarde automatique « avant restauration » est toujours créée d'abord.
+        </p>
+      </div>
+      {!canWrite ? <div style={{ padding: "4px 18px 16px", fontSize: 12, color: "var(--ink-soft)", fontStyle: "italic" }}>Réservé aux administrateurs</div> : (
+        <>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 18px 14px", flexWrap: "wrap" }}>
+            <TextInput value={label} placeholder="Nom de la sauvegarde (ex. « avant import P4 »)" onChange={(e) => setLabel(e.target.value)} style={{ flex: 1, minWidth: 240 }} />
+            <Btn kind="primary" icon="check" onClick={createSnap} disabled={busy || !label.trim()}>{busy ? "…" : "Enregistrer une sauvegarde"}</Btn>
+            <label className="btn" style={{ border: "1px solid var(--border)", background: "var(--surface)", borderRadius: 10, padding: "9px 13px", fontSize: 13.5, fontWeight: 600, color: "var(--ink-soft)", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 7 }}>
+              <Icon name="scan" size={15} /> Importer un fichier
+              <input type="file" accept="application/json,.json" onChange={onImportFile} style={{ display: "none" }} />
+            </label>
+          </div>
+          {error && <div style={{ padding: "0 18px 8px", color: "oklch(0.52 0.16 25)", fontSize: 13 }}>{error}</div>}
+          {msg && <div style={{ padding: "0 18px 8px", color: "oklch(0.5 0.13 150)", fontSize: 13 }}>{msg}</div>}
+          {loading && <p style={{ padding: "0 18px 16px", margin: 0, color: "var(--ink-soft)", fontSize: 13.5 }}>Chargement…</p>}
+          {!loading && snaps.length === 0 && <p style={{ padding: "0 18px 16px", margin: 0, color: "var(--ink-soft)", fontSize: 13.5 }}>Aucune sauvegarde pour l'instant.</p>}
+          {snaps.map((s) => (
+            <div key={s.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "11px 18px", borderTop: "1px solid var(--border)" }}>
+              <span title={s.kind} style={{ width: 34, height: 34, borderRadius: 9, flex: "none", display: "grid", placeItems: "center",
+                background: s.kind === "auto" ? "oklch(0.95 0.04 60)" : s.kind === "import" ? "oklch(0.94 0.04 255)" : "var(--primary-soft)",
+                color: s.kind === "auto" ? "oklch(0.5 0.12 60)" : s.kind === "import" ? "oklch(0.45 0.12 255)" : "var(--primary-ink)" }}>
+                <Icon name={s.kind === "auto" ? "clock" : s.kind === "import" ? "scan" : "doc"} size={16} />
+              </span>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 600, fontSize: 14, color: "var(--ink)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{s.label}</div>
+                <div style={{ fontSize: 12, color: "var(--ink-soft)", marginTop: 2 }}>{fmtWhen(s.createdAt)} · {countsLine(s.counts)} · {fmtSize(s.sizeBytes)}</div>
+              </div>
+              <button className="btn" style={iconBtn} title="Télécharger le fichier" onClick={() => download(s)}><Icon name="download" size={15} /></button>
+              <Btn kind="quiet" icon="clock" onClick={() => { setRestoreTarget(s); setRestoreText(""); }}>Restaurer</Btn>
+              <button className="btn" style={{ ...iconBtn, color: "oklch(0.55 0.18 25)" }} title="Supprimer cette sauvegarde" onClick={() => deleteSnap(s)}><Icon name="trash" size={15} /></button>
+            </div>
+          ))}
+        </>
+      )}
+
+      <Drawer open={!!restoreTarget} onClose={() => !restoring && setRestoreTarget(null)} title="Restaurer une sauvegarde"
+        sub={restoreTarget ? `« ${restoreTarget.label} » du ${fmtWhen(restoreTarget.createdAt)}` : ""}
+        footer={<><Btn kind="quiet" onClick={() => setRestoreTarget(null)} disabled={restoring}>Annuler</Btn>
+          <Btn kind="danger" icon="clock" onClick={doRestore} disabled={restoring || restoreText.trim().toUpperCase() !== "RESTAURER"}>{restoring ? "Restauration…" : "Restaurer maintenant"}</Btn></>}>
+        {restoreTarget && (
+          <div>
+            <div style={{ background: "oklch(0.96 0.04 60)", border: "1px solid oklch(0.85 0.07 60)", borderRadius: 10, padding: "12px 14px", fontSize: 13.5, color: "oklch(0.4 0.1 60)", marginBottom: 16 }}>
+              Cette action <b>remplace l'intégralité des données actuelles</b> (classes, élèves, évaluations, cotes…) par le contenu de cette sauvegarde. Une sauvegarde automatique de l'état actuel est créée juste avant, donc l'opération reste réversible.
+            </div>
+            <FormField label="Pour confirmer, tape RESTAURER">
+              <TextInput value={restoreText} onChange={(e) => setRestoreText(e.target.value)} placeholder="RESTAURER" />
+            </FormField>
+          </div>
+        )}
+      </Drawer>
+    </Card>
+  );
+}
