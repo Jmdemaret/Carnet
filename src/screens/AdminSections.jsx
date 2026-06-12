@@ -18,6 +18,19 @@ export function AdminClasses() {
   const [draft, setDraft] = useState({ nom: "", niveau: "3e" });
   const [saving, setSaving] = useState(false);
   const [rosterClass, setRosterClass] = useState(null); // class object for roster drawer
+  const [delClass, setDelClass] = useState(null);
+  const [delText, setDelText] = useState("");
+  const [deleting, setDeleting] = useState(false);
+
+  async function deleteClass() {
+    if (!canWrite || !delClass) return;
+    setDeleting(true); setError(null);
+    try {
+      await api(`/admin/classes/${delClass.id}`, { method: "DELETE" });
+      setDelClass(null); setDelText("");
+      await loadClasses();
+    } catch (e) { setError(e.message); } finally { setDeleting(false); }
+  }
 
   function loadClasses() {
     return api("/admin/classes")
@@ -88,6 +101,11 @@ export function AdminClasses() {
                     <Icon name="students" size={13} stroke={1.8} />Gérer les élèves
                   </button>
                 )}
+                {canWrite && (
+                  <button onClick={() => { setDelClass(c); setDelText(""); }} className="btn" title="Supprimer la classe" style={{ display: "flex", alignItems: "center", gap: 6, border: "1px solid oklch(0.86 0.06 25)", background: "oklch(0.98 0.02 25)", color: "oklch(0.52 0.16 25)", fontWeight: 600, fontSize: 12.5, cursor: "pointer", padding: "5px 10px", borderRadius: 8, fontFamily: "var(--font-ui)" }}>
+                    <Icon name="trash" size={13} />Supprimer
+                  </button>
+                )}
               </div>
               {isOpen && (c.subjects || []).length > 0 && (
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 11, paddingTop: 11, borderTop: "1px solid var(--border)" }}>
@@ -118,6 +136,23 @@ export function AdminClasses() {
           onClose={() => { setRosterClass(null); loadClasses(); }}
         />
       )}
+
+      {/* Confirmation de suppression (saisie du nom obligatoire) */}
+      <Drawer open={!!delClass} onClose={() => { setDelClass(null); setDelText(""); }} title="Supprimer la classe" sub={delClass ? delClass.nom : ""}
+        footer={<>
+          <Btn kind="quiet" onClick={() => { setDelClass(null); setDelText(""); }}>Annuler</Btn>
+          <Btn kind="primary" icon="trash" onClick={deleteClass} disabled={deleting || delText.trim() !== (delClass?.nom || "")}>{deleting ? "Suppression…" : "Supprimer définitivement"}</Btn>
+        </>}>
+        {delClass && (
+          <div>
+            <p style={{ fontSize: 14, color: "var(--ink)", margin: "0 0 10px" }}>
+              Cette action <b>efface définitivement</b> la classe « <b>{delClass.nom}</b> » et <b>toutes ses données</b> : {delClass.effectif ?? 0} élève(s), leurs cotes, évaluations, séances et notes de comportement. <b style={{ color: "oklch(0.52 0.16 25)" }}>Irréversible.</b>
+            </p>
+            <p style={{ fontSize: 13, color: "var(--ink-soft)", margin: "0 0 8px" }}>Pour confirmer, tape le nom exact de la classe :</p>
+            <TextInput value={delText} placeholder={delClass.nom} onChange={(e) => setDelText(e.target.value)} />
+          </div>
+        )}
+      </Drawer>
     </div>
   );
 }
