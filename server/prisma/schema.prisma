@@ -253,6 +253,19 @@ model ParentMessage {
   student   Student? @relation(fields: [studentId], references: [id])
 }
 
+// Sauvegarde nommée : instantané complet de la base à un instant T.
+// Sert de backup, de restauration et de retour en arrière. Cette table est
+// elle-même EXCLUE des dumps/restaurations pour que l'historique survive.
+model Snapshot {
+  id        Int      @id @default(autoincrement())
+  label     String
+  createdAt DateTime @default(now())
+  kind      String   @default("manuelle") // manuelle | auto (créée avant une restauration)
+  sizeBytes Int      @default(0)
+  counts    String   @default("{}")        // résumé JSON { students, evaluations, grades, ... }
+  payload   String                          // JSON complet de toutes les tables de données
+}
+
 // Configuration de l'assistant IA (ligne unique). La clé est stockée localement
 // (SQLite), jamais renvoyée en clair au client.
 model AiConfig {
