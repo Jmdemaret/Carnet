@@ -14,6 +14,7 @@ export function ScreenBulletin({ klassId }) {
   const [students, setStudents] = useState([]);
   const [studentId, setStudentId] = useState(null);
   const [bulletin, setBulletin] = useState(null);
+  const [pdfBusy, setPdfBusy] = useState(false);
 
   useEffect(() => {
     if (!klassId) return;
@@ -41,7 +42,6 @@ export function ScreenBulletin({ klassId }) {
     return students[(i + delta + students.length) % students.length].id;
   });
 
-  const [pdfBusy, setPdfBusy] = useState(false);
   async function downloadPdf() {
     if (!studentId) return;
     setPdfBusy(true);
