@@ -396,16 +396,21 @@ export async function studentRoutes(app) {
       where: { studentId },
       include: { evaluation: { select: { subjectId: true, periodId: true, ponderation: true, bareme: true } } },
     });
+    const annexes = await prisma.bulletinAnnex.findMany({ where: { studentId } });
+    const annexByKey = new Map(annexes.map((a) => [`${a.subjectId}-${a.periodId}`, a]));
 
     const subjectsOut = subjects.map((s) => {
-      const pct = {};
+      const pct = {}, comportement = {}, materiel = {};
       for (const p of periods) {
         const g = grades
           .filter((x) => x.evaluation.subjectId === s.id && x.evaluation.periodId === p.id)
           .map((x) => ({ note: x.note, bareme: x.evaluation.bareme, ponderation: x.evaluation.ponderation, status: x.status }));
         pct[p.code] = periodPercent(g);
+        const a = annexByKey.get(`${s.id}-${p.id}`);
+        comportement[p.code] = a?.comportement ?? null;
+        materiel[p.code] = a?.materiel ?? null;
       }
-      return { subject: { id: s.id, nom: s.nom, abbr: s.abbr, hue: s.hue }, pct };
+      return { subject: { id: s.id, nom: s.nom, abbr: s.abbr, hue: s.hue }, pct, comportement, materiel };
     });
 
     const titulaire = student.klass.titulaireId
@@ -420,6 +425,31 @@ export async function studentRoutes(app) {
       periods: periods.map((p) => ({ code: p.code, label: p.label })),
       subjects: subjectsOut,
     };
+  });
+
+  // Enregistre/efface les appréciations Savoir être (Comportement / Matériel)
+  // d'un élève pour une période + matière. Chaîne vide => null (N/A).
+  app.put("/api/students/:id/bulletin-annex", { preHandler: app.requireAuth }, async (request, reply) => {
+    const studentId = Number(request.params.id);
+    if (!Number.isInteger(studentId)) return reply.code(400).send({ error: "ID invalide" });
+    const { periodCode, subjectId } = request.body || {};
+    if (!periodCode || subjectId == null) return reply.code(400).send({ error: "periodCode et subjectId requis" });
+
+    const student = await prisma.student.findUnique({ where: { id: studentId } });
+    if (!student) return reply.code(404).send({ error: "Élève introuvable" });
+    const period = await prisma.period.findUnique({ where: { code: periodCode } });
+    if (!period) return reply.code(404).send({ error: "Période introuvable" });
+
+    const clean = (v) => { const s = v == null ? "" : String(v).trim(); return s === "" ? null : s.slice(0, 16); };
+    const comportement = clean(request.body.comportement);
+    const materiel = clean(request.body.materiel);
+
+    const annex = await prisma.bulletinAnnex.upsert({
+      where: { studentId_periodId_subjectId: { studentId, periodId: period.id, subjectId: Number(subjectId) } },
+      update: { comportement, materiel },
+      create: { studentId, periodId: period.id, subjectId: Number(subjectId), comportement, materiel },
+    });
+    return { id: annex.id, comportement: annex.comportement, materiel: annex.materiel };
   });
 
   app.get("/api/students/:id/bulletin/pdf", { preHandler: app.requireAuth }, async (request, reply) => {
