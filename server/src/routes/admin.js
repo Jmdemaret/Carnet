@@ -171,6 +171,36 @@ export async function adminRoutes(app) {
     return updated;
   });
 
+  // Suppression DÉFINITIVE d'une classe et de toutes ses données.
+  app.delete("/api/admin/classes/:id", { preHandler: app.requireAdmin }, async (request, reply) => {
+    const id = Number(request.params.id);
+    if (!Number.isInteger(id)) return reply.code(400).send({ error: "ID invalide" });
+    const klass = await prisma.klass.findUnique({ where: { id } });
+    if (!klass) return reply.code(404).send({ error: "Classe introuvable" });
+
+    const sids = (await prisma.student.findMany({ where: { klassId: id }, select: { id: true } })).map((s) => s.id);
+    const eids = (await prisma.evaluation.findMany({ where: { klassId: id }, select: { id: true } })).map((e) => e.id);
+    const gids = (await prisma.grade.findMany({ where: { OR: [{ studentId: { in: sids } }, { evaluationId: { in: eids } }] }, select: { id: true } })).map((g) => g.id);
+
+    await prisma.$transaction([
+      prisma.gradeSection.deleteMany({ where: { gradeId: { in: gids } } }),
+      prisma.grade.deleteMany({ where: { OR: [{ studentId: { in: sids } }, { evaluationId: { in: eids } }] } }),
+      prisma.evaluationSection.deleteMany({ where: { evaluationId: { in: eids } } }),
+      prisma.evaluationTheme.deleteMany({ where: { evaluationId: { in: eids } } }),
+      prisma.evaluationCompetency.deleteMany({ where: { evaluationId: { in: eids } } }),
+      prisma.evaluation.deleteMany({ where: { klassId: id } }),
+      prisma.session.deleteMany({ where: { klassId: id } }),
+      prisma.scheduleSlot.deleteMany({ where: { klassId: id } }),
+      prisma.behaviorEntry.deleteMany({ where: { studentId: { in: sids } } }),
+      prisma.studentTrouble.deleteMany({ where: { studentId: { in: sids } } }),
+      prisma.parentMessage.deleteMany({ where: { studentId: { in: sids } } }),
+      prisma.classSubject.deleteMany({ where: { klassId: id } }),
+      prisma.student.deleteMany({ where: { klassId: id } }),
+      prisma.klass.delete({ where: { id } }),
+    ]);
+    return { deleted: id, nom: klass.nom };
+  });
+
   // ──────────────────────────────────────────────
   // COMPETENCIES
   // ──────────────────────────────────────────────
