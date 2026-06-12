@@ -1,6 +1,6 @@
 # Carnet — Feuille de route
 
-_Mise à jour : 2026-06-11. Document vivant : cocher les lots au fur et à mesure._
+_Mise à jour : 2026-06-12. Document vivant : cocher les lots au fur et à mesure._
 
 ## Recadrage produit (2026-06-11)
 
@@ -62,9 +62,10 @@ contenu) développés séparément.
   quand actif, la **moyenne pondérée se calcule sur le certificatif seul** (le
   formatif reste affiché mais n'entre pas dans le calcul) ; réglable par matière
   dans l'écran Administration (interrupteur + badge « Cert. seul »).
-- [ ] **Lot 4 — Import d'évaluations sans tokens** (~2–3 j, après exemples) :
-  parseur du format tableur ; **rapprochement flou** des noms avec la liste de
-  classe ; total + points par section ; écran de validation.
+- [x] **Lot 4 — Import d'évaluations (Excel)** (fait) : script ré-exécutable
+  `server/scripts/import-bulletins.mjs` (lecture `Documents/Bullettin Excel/*.xlsx`,
+  P2/P3/P4, barème/titre/date extraits, dates manquantes = lendemain du 1er jour de
+  période, absents justifiés, rapprochement flou des noms). ~1574 cotes importées.
 - [x] **Lot 6 — IA sans tokens** (fait) : remarques par **gabarit déterministe
   sans tokens par défaut** (aucune clé requise) ; bascule **« Rédaction par IA »**
   optionnelle (Haiku via `ANTHROPIC_API_KEY`, dégrade en 503 propre si absente).
@@ -101,6 +102,27 @@ contenu) développés séparément.
 - [ ] **Lot E — Étiquettes des remarques** : PDF d'étiquettes par élève.
   **EN ATTENTE des mesures de l'encart du bulletin** (dimensions + format de planche).
 
+## Gestion des données & bulletin (livré 2026-06-12, « Avant le P4 »)
+
+- [x] **Suppression d'une classe** : Administration → Classes & cours, bouton
+  **Supprimer** par classe → confirmation par **saisie du nom exact** ; cascade
+  complète (élèves, cotes, évals, séances, créneaux, comportements, aménagements).
+- [x] **Sauvegardes complètes** (backup / restauration / retour arrière) :
+  Administration → Paramètres → **Sauvegardes & restauration**. Bouton
+  d'enregistrement (instantané JSON complet de la base), liste avec
+  **Restaurer** (crée d'abord une sauvegarde auto « Avant restauration »),
+  **Télécharger** (fichier `.json` ré-importable) et **Importer un fichier**.
+  Modèle `Snapshot` exclu des dumps → l'historique survit aux restaurations.
+- [x] **Bulletin en pourcentage** : « Savoir faire » = **somme des points obtenus /
+  somme des pondérations × 100** (`periodPercent`). Endpoint `bulletin-annuel`.
+- [x] **Design du bulletin papier recréé** : grille `NEERLANDAIS × Périodes`
+  (Savoir faire %, Savoir être → Comportement/Matériel = **N/A** faute de données),
+  puis **Observations — Remarques** par période + colonne **Signature des parents**.
+  Imprimable (Enregistrer en PDF via le navigateur).
+- [ ] **Journal détaillé des changements + annulation fine** (action par action) :
+  option retenue « **les deux, snapshots d'abord** » → snapshots livrés ; le journal
+  par champ reste à faire si le besoin se confirme.
+
 ## Propositions d'amélioration (backlog)
 
 1. **Sélecteur de classe — rafraîchissement auto** : après création de la 1re
@@ -119,8 +141,18 @@ contenu) développés séparément.
    P3–P6 du PDF (le parseur PDF automatique a échoué ici).
 7. **Nettoyage des écrans hérités** : Injection / Parents (encore mock) — retirer
    ou repurposer (Injection → futur import Lot 4).
-8. **Export / sauvegarde** des données du prof (CSV ou sauvegarde de la base).
+8. ~~**Export / sauvegarde** des données du prof~~ → **fait** (sauvegardes
+   complètes JSON, voir section « Gestion des données »). Reste éventuel : export CSV.
 9. **Import roster par fichier** (CSV/Excel) en plus du collage.
+10. **PDF serveur au nouveau design** : `/bulletin/pdf` génère encore l'ancienne
+    mise en page (par période, multi-matières). Aligner sur le bulletin papier
+    annuel (%) ou s'appuyer uniquement sur « Imprimer → Enregistrer en PDF ».
+11. **Comportement / Matériel saisissables** au bulletin : aujourd'hui « N/A »
+    faute de données — permettre une appréciation par période (ex. TB / B / S / I).
+12. **Observations par période stockées** : champ de remarque par période et par
+    élève en base (au lieu d'une case vierge à remplir à la main), avec pré-remplissage IA optionnel.
+13. **Sauvegarde automatique avant opérations risquées** (import, suppression de
+    classe, vidage) : créer un snapshot « auto » sans action de l'utilisateur.
 
 ## Format d'évaluation recommandé (pour l'import sans tokens, Lot 4)
 
