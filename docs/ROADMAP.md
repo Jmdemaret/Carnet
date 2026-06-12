@@ -88,6 +88,40 @@ contenu) développés séparément.
 **Cœur utilisable (0→4 + 6)** ≈ 6,5–11,5 j. **+ Journal (5)** ≈ 3–5 j.
 → v1 mono-prof utilisable : **~2–3 semaines** de dev (hors journal & intégration).
 
+## Retour utilisateur — lots livrés (juin 2026)
+
+- [x] **Suivi élève** : comportement (CRUD, motifs du référentiel) + profil &
+  aménagements éditables par élève (fiche + Administration → gérer les élèves).
+- [x] **Réglages** : admin via Utilisateurs, retrait de l'« échelle de cotation »
+  mock, **périodes éditables** (dates/libellé/courante).
+- [x] **Programme** : compétences `domaine`/`niveau`, **import par collage**,
+  **liaison aux évaluations** (cases à cocher), écran **couverture** (donut, lacunes).
+- [x] **IA configurable** : carte Assistant IA (Anthropic **ou Gemini** + clé,
+  stockée localement, jamais réaffichée).
+- [ ] **Lot E — Étiquettes des remarques** : PDF d'étiquettes par élève.
+  **EN ATTENTE des mesures de l'encart du bulletin** (dimensions + format de planche).
+
+## Propositions d'amélioration (backlog)
+
+1. **Sélecteur de classe — rafraîchissement auto** : après création de la 1re
+   classe dans Administration, la barre du haut ne se met à jour qu'au refresh →
+   recharger la liste au retour de l'Admin.
+2. **Gestion du mot de passe** : pas d'écran pour changer/réinitialiser le mot de
+   passe (invite = `carnet2026`). Ajouter « changer mon mot de passe » + reset admin.
+3. **État vide guidé** : sans classe, afficher « Créez votre première classe »
+   sur le tableau de bord / Élèves au lieu d'un écran vide.
+4. **Réduire aux matières enseignées** : option mono-prof pour ne garder que ta/tes
+   matière(s) (ex. Néerlandais) — bulletins et nouvelles classes épurés (8 matières
+   de démo actuellement).
+5. **Override de la cote finale** : fixer manuellement la cote finale d'une matière
+   au bulletin (au lieu de la moyenne calculée).
+6. **Import du référentiel officiel** : aide guidée pour verser les attendus FW-B
+   P3–P6 du PDF (le parseur PDF automatique a échoué ici).
+7. **Nettoyage des écrans hérités** : Injection / Parents (encore mock) — retirer
+   ou repurposer (Injection → futur import Lot 4).
+8. **Export / sauvegarde** des données du prof (CSV ou sauvegarde de la base).
+9. **Import roster par fichier** (CSV/Excel) en plus du collage.
+
 ## Format d'évaluation recommandé (pour l'import sans tokens, Lot 4)
 
 Standardiser chaque éval en **tableur (CSV/Excel)** :

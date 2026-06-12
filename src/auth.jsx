@@ -40,7 +40,7 @@ export function AuthProvider({ children }) {
 
 export function LoginScreen() {
   const { login } = useAuth();
-  const [email, setEmail] = useState("camille.lambert@carnet.be");
+  const [email, setEmail] = useState("jean-michel@matem-is.be");
   const [password, setPassword] = useState("carnet2026");
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
