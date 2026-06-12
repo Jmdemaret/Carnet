@@ -2,13 +2,16 @@
 import { useEffect, useState } from "react";
 import { AIChip, Avatar, Bar, Card, Cote, Icon, SegTabs, StatCard, Tend } from "../components.jsx";
 import { api } from "../api.js";
+import { progNiveau } from "./Evaluations.jsx";
 
 function round1(x) { return Math.round(x * 10) / 10; }
 
-export function ScreenDashboard({ period, klassId, onOpenEleve }) {
+export function ScreenDashboard({ period, klassId, klass, onOpenEleve }) {
   const [students, setStudents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [sort, setSort] = useState("alpha");
+  const [prog, setProg] = useState(null);       // couverture du programme du niveau
+  const [encodes, setEncodes] = useState(null);  // évaluations encodées de la période
 
   useEffect(() => {
     if (!klassId) return;
@@ -18,6 +21,26 @@ export function ScreenDashboard({ period, klassId, onOpenEleve }) {
       .catch(() => setStudents([]))
       .finally(() => setLoading(false));
   }, [klassId, period]);
+
+  // Valeurs réelles : couverture du programme (du niveau de la classe) + évaluations encodées.
+  useEffect(() => {
+    if (!klassId) { setProg(null); setEncodes(null); return; }
+    const subId = klass?.subjects?.[0]?.id;
+    const pn = progNiveau(klass?.niveau);
+    if (subId) {
+      api(`/classes/${klassId}/coverage?subjectId=${subId}`)
+        .then((d) => {
+          const comps = d.competencies || [];
+          const rel = pn && comps.some((c) => c.niveau === pn) ? comps.filter((c) => c.niveau === pn) : comps;
+          const covered = rel.filter((c) => c.evalCount > 0).length;
+          setProg({ pct: rel.length ? Math.round((covered / rel.length) * 100) : 0, covered, total: rel.length });
+        })
+        .catch(() => setProg(null));
+    } else setProg(null);
+    api(`/classes/${klassId}/evaluations?period=${period}`)
+      .then((evs) => setEncodes({ done: evs.filter((e) => e.encoded).length, total: evs.length }))
+      .catch(() => setEncodes(null));
+  }, [klassId, period, klass]);
 
   const moyClasse = students.length ? round1(students.reduce((a, s) => a + s.moy, 0) / students.length) : 0;
   const enDiff = students.filter((s) => s.moy < 6).length;
@@ -38,10 +61,10 @@ export function ScreenDashboard({ period, klassId, onOpenEleve }) {
           foot={<span style={{ color: "var(--ink-soft)" }}>Période {period} · {students.length} élèves</span>} />
         <StatCard label="Élèves en difficulté" value={enDiff} tone="oklch(0.55 0.16 25)" icon="alert"
           foot={<span style={{ color: "oklch(0.55 0.16 25)", fontWeight: 600 }}>Seuil &lt; 6,0/10</span>} />
-        <StatCard label="Évaluations encodées" value="14" unit="/ 19" tone="oklch(0.5 0.13 230)" icon="clipboard"
-          foot={<Bar pct={74} tone="oklch(0.55 0.12 230)" h={6} />} />
-        <StatCard label="Couverture programme" value="68" unit="%" tone="oklch(0.5 0.13 150)" icon="book"
-          foot={<Bar pct={68} tone="oklch(0.55 0.12 150)" h={6} />} />
+        <StatCard label="Évaluations encodées" value={encodes ? String(encodes.done) : "—"} unit={encodes ? `/ ${encodes.total}` : ""} tone="oklch(0.5 0.13 230)" icon="clipboard"
+          foot={<Bar pct={encodes && encodes.total ? Math.round((encodes.done / encodes.total) * 100) : 0} tone="oklch(0.55 0.12 230)" h={6} />} />
+        <StatCard label={`Couverture programme${prog && klass?.niveau ? ` (${progNiveau(klass.niveau)})` : ""}`} value={prog ? String(prog.pct) : "—"} unit={prog ? "%" : ""} tone="oklch(0.5 0.13 150)" icon="book"
+          foot={<Bar pct={prog ? prog.pct : 0} tone="oklch(0.55 0.12 150)" h={6} />} />
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) 320px", gap: "var(--gap)", alignItems: "start" }} className="dash-grid">

@@ -7,7 +7,10 @@ import { round1, subjColor, subjSoft } from "../data.js";
 
 const WRITE_ROLES = ["direction", "titulaire", "enseignant"];
 
-export function ScreenEvaluations({ period, klassId }) {
+// Niveau de classe ("3e") -> niveau de programme ("P3"). null si indéterminé.
+export const progNiveau = (niv) => { const m = String(niv || "").match(/\d/); return m ? "P" + m[0] : null; };
+
+export function ScreenEvaluations({ period, klassId, klassNiveau }) {
   const { user } = useAuth();
   const canWrite = WRITE_ROLES.includes(user?.role);
 
@@ -152,6 +155,7 @@ export function ScreenEvaluations({ period, klassId }) {
           subId={subId}
           period={period}
           klassId={klassId}
+          klassNiveau={klassNiveau}
         />
       )}
     </div>
@@ -159,7 +163,7 @@ export function ScreenEvaluations({ period, klassId }) {
 }
 
 /* ---------- Drawer création / édition d'évaluation ---------- */
-function EvalDrawer({ open, onClose, onSaved, editingEval, subId, period, klassId }) {
+function EvalDrawer({ open, onClose, onSaved, editingEval, subId, period, klassId, klassNiveau }) {
   const isEdit = !!editingEval;
 
   // Champs du formulaire
@@ -211,6 +215,10 @@ function EvalDrawer({ open, onClose, onSaved, editingEval, subId, period, klassI
   }, [open, isEdit, editingEval]);
 
   const sectionsBareme = sections.reduce((acc, s) => acc + (Number(s.pointsMax) || 0), 0);
+
+  // On ne propose que le programme du niveau de la classe (+ compétences déjà cochées).
+  const prog = progNiveau(klassNiveau);
+  const shownComps = comps.filter((c) => !prog || !c.niveau || c.niveau === prog || competencyIds.includes(c.id));
 
   function addSection() {
     setSections((prev) => [...prev, { titre: "", pointsMax: "" }]);
@@ -300,10 +308,10 @@ function EvalDrawer({ open, onClose, onSaved, editingEval, subId, period, klassI
         <TextInput type="number" value={ponderation} onChange={(e) => setPonderation(e.target.value)} min={0} max={100} step={1} style={{ width: 100 }} />
       </FormField>
 
-      {comps.length > 0 && (
-        <FormField label="Programme couvert" hint="Coche les compétences que cette évaluation évalue (visible dans Programme & couverture).">
+      {shownComps.length > 0 && (
+        <FormField label={`Programme couvert${prog ? ` — ${prog}` : ""}`} hint="Seules les compétences du niveau de la classe sont proposées. Coche celles que cette évaluation évalue (visible dans Programme & couverture).">
           <div style={{ maxHeight: 200, overflowY: "auto", border: "1px solid var(--border)", borderRadius: 10, padding: "4px 4px" }}>
-            {comps.map((c) => {
+            {shownComps.map((c) => {
               const on = competencyIds.includes(c.id);
               return (
                 <label key={c.id} style={{ display: "flex", gap: 8, alignItems: "flex-start", padding: "6px 8px", cursor: "pointer", fontSize: 13 }}>

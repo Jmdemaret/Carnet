@@ -565,7 +565,10 @@ export async function adminRoutes(app) {
 
   app.get("/api/admin/users", { preHandler: app.requireAuth }, async () => {
     const users = await prisma.user.findMany({ orderBy: { id: "asc" } });
-    return users.map(({ passwordHash: _omit, ...u }) => u);
+    const links = await prisma.userSubject.findMany();
+    const byUser = new Map();
+    for (const l of links) { if (!byUser.has(l.userId)) byUser.set(l.userId, []); byUser.get(l.userId).push(l.subjectId); }
+    return users.map(({ passwordHash: _omit, ...u }) => ({ ...u, subjectIds: byUser.get(u.id) || [] }));
   });
 
   app.post("/api/admin/users", { preHandler: app.requireAdmin }, async (request, reply) => {
@@ -604,6 +607,12 @@ export async function adminRoutes(app) {
     const body = request.body || {};
     const data = {};
 
+    if (body.nom !== undefined) {
+      if (typeof body.nom !== "string" || body.nom.trim() === "") {
+        return reply.code(400).send({ error: "nom ne peut pas être vide" });
+      }
+      data.nom = body.nom.trim();
+    }
     if (body.role !== undefined) {
       if (!VALID_ROLES.includes(body.role)) {
         return reply.code(400).send({ error: `role doit être parmi: ${VALID_ROLES.join(", ")}` });
@@ -614,12 +623,28 @@ export async function adminRoutes(app) {
     if (body.actif !== undefined) data.actif = Boolean(body.actif);
     if (body.isAdmin !== undefined) data.isAdmin = Boolean(body.isAdmin);
 
-    // Explicitly disallow email/password changes here
-    // (ignored silently if sent)
+    // Explicitly disallow email/password changes here (ignored silently if sent).
+
+    const existing = await prisma.user.findUnique({ where: { id } });
+    if (!existing) return reply.code(404).send({ error: "Utilisateur introuvable" });
 
     const user = await prisma.user.update({ where: { id }, data });
+
+    // Matières couvertes par ce profil (remplace l'ensemble si fourni).
+    if (Array.isArray(body.subjectIds)) {
+      const ids = [...new Set(body.subjectIds.map(Number).filter(Number.isInteger))];
+      const valid = ids.length
+        ? (await prisma.subject.findMany({ where: { id: { in: ids } }, select: { id: true } })).map((s) => s.id)
+        : [];
+      await prisma.$transaction([
+        prisma.userSubject.deleteMany({ where: { userId: id } }),
+        ...valid.map((subjectId) => prisma.userSubject.create({ data: { userId: id, subjectId } })),
+      ]);
+    }
+
+    const links = await prisma.userSubject.findMany({ where: { userId: id } });
     const { passwordHash: _omit, ...safe } = user;
-    return safe;
+    return { ...safe, subjectIds: links.map((l) => l.subjectId) };
   });
 
   // ──────────────────────────────────────────────

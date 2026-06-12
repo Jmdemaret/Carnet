@@ -34,6 +34,7 @@ export const TABLES = [
   "behaviorEntry",
   "parentMessage",
   "bulletinAnnex",
+  "userSubject",
 ];
 
 // Tables résumées dans l'aperçu d'une sauvegarde.
