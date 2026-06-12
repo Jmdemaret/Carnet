@@ -66,7 +66,7 @@ export function Sidebar({ route, onNav, collapsed, user, onLogout }) {
   );
 }
 
-export function TopBar({ period, onPeriod, onToggleNav, right, title, crumb, classes, klassId, onKlass }) {
+export function TopBar({ period, onPeriod, onToggleNav, right, title, crumb, classes, klassId, onKlass, periods }) {
   return (
     <header style={{ height: 64, flex: "none", borderBottom: "1px solid var(--border)", background: "var(--surface)",
       display: "flex", alignItems: "center", gap: 16, padding: "0 22px", position: "sticky", top: 0, zIndex: 20 }}>
@@ -89,7 +89,7 @@ export function TopBar({ period, onPeriod, onToggleNav, right, title, crumb, cla
           </select>
         </div>
       )}
-      <SegTabs tabs={PERIODS.map((p) => ({ v: p, label: p }))} value={period} onChange={onPeriod} size="sm" />
+      <SegTabs tabs={(periods && periods.length ? periods : PERIODS).map((p) => ({ v: p, label: p }))} value={period} onChange={onPeriod} size="sm" />
       <button className="btn" style={{ border: "1px solid var(--border)", background: "var(--surface)", borderRadius: 9,
         width: 36, height: 36, display: "grid", placeItems: "center", cursor: "pointer", color: "var(--ink-soft)", position: "relative", flex: "none" }}>
         <Icon name="bell" size={17} />

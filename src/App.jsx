@@ -37,11 +37,15 @@ export default function App() {
   const [collapsed, setCollapsed] = useState(false);
   const [classes, setClasses] = useState([]);
   const [klass, setKlass] = useState(null);
+  const [periods, setPeriods] = useState(["P1", "P2", "P3"]);
   useEffect(() => {
     if (!user) return;
     api("/classes")
       .then((cs) => { const act = cs.filter((c) => c.active); setClasses(act); setKlass((cur) => cur || act.find((c) => c.nom === "3e B") || act[0] || null); })
       .catch(() => { setClasses([]); setKlass(null); });
+    api("/periods")
+      .then((ps) => { if (ps.length) setPeriods(ps.map((p) => p.code)); })
+      .catch(() => {});
   }, [user]);
 
   const vars = {
@@ -104,7 +108,7 @@ export default function App() {
         <div className="no-print">
           <TopBar period={period} onPeriod={setPeriod} onToggleNav={() => setCollapsed((c) => !c)}
             title={head.t} crumb={head.c}
-            classes={classes} klassId={klass?.id} onKlass={(id) => setKlass(classes.find((c) => c.id === id) || null)} />
+            classes={classes} klassId={klass?.id} onKlass={(id) => setKlass(classes.find((c) => c.id === id) || null)} periods={periods} />
         </div>
         <main className="main-scroll" style={{ flex: 1, overflowY: "auto", padding: "var(--gap)" }}>
           {route === "dashboard" && <ScreenDashboard period={period} klassId={klass?.id} onOpenEleve={openEleve} />}
