@@ -1,6 +1,7 @@
 import PDFDocument from "pdfkit";
 import { prisma } from "../prisma.js";
 import { studentSubjectResults, studentTrend } from "./classes.js";
+import { periodPercent } from "../services/grades.js";
 
 async function loadStudent(studentId) {
   return prisma.student.findUnique({
@@ -367,6 +368,58 @@ export async function studentRoutes(app) {
     if (!data) return reply.code(404).send({ error: "Élève introuvable" });
 
     return data;
+  });
+
+  // Bulletin annuel d'une matière : résultat en % par période (design du scan FW-B).
+  app.get("/api/students/:id/bulletin-annuel", { preHandler: app.requireAuth }, async (request, reply) => {
+    const studentId = Number(request.params.id);
+    if (!Number.isInteger(studentId)) return reply.code(400).send({ error: "ID invalide" });
+    const student = await loadStudent(studentId);
+    if (!student) return reply.code(404).send({ error: "Élève introuvable" });
+
+    const periods = await prisma.period.findMany({ orderBy: { debut: "asc" } });
+
+    // Matières réellement enseignées dans la classe (≥1 évaluation) ; sinon les
+    // matières simplement rattachées à la classe.
+    const taught = await prisma.evaluation.findMany({
+      where: { klassId: student.klassId }, select: { subjectId: true }, distinct: ["subjectId"],
+    });
+    let subjects;
+    if (taught.length) {
+      subjects = await prisma.subject.findMany({ where: { id: { in: taught.map((e) => e.subjectId) } }, orderBy: { id: "asc" } });
+    } else {
+      const cs = await prisma.classSubject.findMany({ where: { klassId: student.klassId }, include: { subject: true } });
+      subjects = cs.map((c) => c.subject);
+    }
+
+    const grades = await prisma.grade.findMany({
+      where: { studentId },
+      include: { evaluation: { select: { subjectId: true, periodId: true, ponderation: true, bareme: true } } },
+    });
+
+    const subjectsOut = subjects.map((s) => {
+      const pct = {};
+      for (const p of periods) {
+        const g = grades
+          .filter((x) => x.evaluation.subjectId === s.id && x.evaluation.periodId === p.id)
+          .map((x) => ({ note: x.note, bareme: x.evaluation.bareme, ponderation: x.evaluation.ponderation, status: x.status }));
+        pct[p.code] = periodPercent(g);
+      }
+      return { subject: { id: s.id, nom: s.nom, abbr: s.abbr, hue: s.hue }, pct };
+    });
+
+    const titulaire = student.klass.titulaireId
+      ? (await prisma.user.findUnique({ where: { id: student.klass.titulaireId } }))?.nom || null
+      : null;
+
+    return {
+      student: { id: student.id, prenom: student.prenom, nom: student.nom },
+      klass: student.klass.nom,
+      anneeScolaire: student.klass.anneeScolaire,
+      titulaire,
+      periods: periods.map((p) => ({ code: p.code, label: p.label })),
+      subjects: subjectsOut,
+    };
   });
 
   app.get("/api/students/:id/bulletin/pdf", { preHandler: app.requireAuth }, async (request, reply) => {

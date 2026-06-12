@@ -49,6 +49,32 @@ export function subjectAverages(grades, subject) {
   };
 }
 
+// Résultat en POURCENTAGE pour le bulletin.
+// grades: [{ note, bareme, ponderation, status? }]
+// Total = somme des points obtenus / somme des pondérations × 100, où les points
+// obtenus d'une évaluation = (note / barème) × pondération (la note ramenée à sa
+// pondération). Absence justifiée → exclue ; absence non justifiée → 0 ;
+// évaluation non encore cotée (note null) → ignorée.
+// Renvoie null si aucune évaluation cotée sur la période.
+export function periodPercent(grades) {
+  let sumPoints = 0;
+  let sumPond = 0;
+  for (const g of grades) {
+    if (g.status === "abs_just") continue;
+    const pond = Number(g.ponderation) || 0;
+    if (pond <= 0) continue;
+    if (g.status === "abs_nonjust") {
+      sumPond += pond; // compte comme 0 point
+      continue;
+    }
+    if (g.note == null || !g.bareme) continue;
+    sumPoints += (g.note / g.bareme) * pond;
+    sumPond += pond;
+  }
+  if (sumPond <= 0) return null;
+  return round1((sumPoints / sumPond) * 100);
+}
+
 // ponderes: (number|null)[] — pondérées par matière
 export function studentAverage(ponderes) {
   const vals = ponderes.filter((p) => p != null);
