@@ -5,7 +5,7 @@
 // repris des fichiers Excel à l'import.
 import { useEffect, useState } from "react";
 import { Btn, Card, Icon } from "../components.jsx";
-import { api } from "../api.js";
+import { api, getToken } from "../api.js";
 
 const pct = (v) => (v == null ? "N/A" : `${v.toFixed(1).replace(".", ",")} %`);
 const ANNEX_OPTIONS = ["TB", "B", "S", "F"];
@@ -41,6 +41,23 @@ export function ScreenBulletin({ klassId }) {
     return students[(i + delta + students.length) % students.length].id;
   });
 
+  const [pdfBusy, setPdfBusy] = useState(false);
+  async function downloadPdf() {
+    if (!studentId) return;
+    setPdfBusy(true);
+    try {
+      const res = await fetch(`/api/students/${studentId}/bulletin/pdf`, { headers: { authorization: `Bearer ${getToken()}` } });
+      if (!res.ok) throw new Error("Échec de la génération du PDF");
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `bulletin-${bulletin?.student?.nom || "eleve"}.pdf`;
+      document.body.appendChild(a); a.click(); a.remove();
+      URL.revokeObjectURL(url);
+    } catch { /* le bouton se réactive */ } finally { setPdfBusy(false); }
+  }
+
   return (
     <div style={{ display: "grid", gridTemplateColumns: "300px minmax(0,1fr)", gap: "var(--gap)", alignItems: "start" }} className="eval-grid">
       <div style={{ display: "flex", flexDirection: "column", gap: "var(--gap)" }} className="no-print">
@@ -62,7 +79,8 @@ export function ScreenBulletin({ klassId }) {
         <Card>
           <div style={{ fontSize: 12, fontWeight: 700, color: "var(--ink-soft)", textTransform: "uppercase", letterSpacing: 0.4, marginBottom: 12 }}>Sortie</div>
           <div style={{ display: "flex", flexDirection: "column", gap: 9 }}>
-            <Btn kind="primary" icon="print" onClick={() => window.print()} style={{ justifyContent: "center" }}>Imprimer / Enregistrer en PDF</Btn>
+            <Btn kind="primary" icon="print" onClick={() => window.print()} style={{ justifyContent: "center" }}>Imprimer</Btn>
+            <Btn kind="ghost" icon="download" onClick={downloadPdf} disabled={pdfBusy} style={{ justifyContent: "center" }}>{pdfBusy ? "Génération…" : "Télécharger le PDF"}</Btn>
           </div>
           <p style={{ fontSize: 12, color: "var(--ink-soft)", margin: "12px 0 0", lineHeight: 1.5 }}>
             « Savoir faire » = somme des points / somme des pondérations. <b>Comportement</b> et <b>Matériel</b> sont modifiables (TB, B, S, F — vide = N/A) et enregistrés automatiquement. Les observations sont à compléter à la main.

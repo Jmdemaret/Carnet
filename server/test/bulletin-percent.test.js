@@ -62,4 +62,19 @@ describe("GET /students/:id/bulletin-annuel", () => {
     const res = await app.inject({ method: "GET", url: "/api/students/999999/bulletin-annuel", headers: auth() });
     expect(res.statusCode).toBe(404);
   });
+
+  it("génère un PDF (nouveau design annuel)", async () => {
+    const klass = (await app.inject({ method: "POST", url: "/api/admin/classes", headers: auth(), payload: { nom: "TEST-PDF", niveau: "4e", anneeScolaire: "2025-2026" } })).json();
+    const student = (await app.inject({ method: "POST", url: `/api/admin/classes/${klass.id}/students`, headers: auth(), payload: { prenom: "P", nom: "Df" } })).json();
+    const res = await app.inject({ method: "GET", url: `/api/students/${student.id}/bulletin/pdf`, headers: auth() });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers["content-type"]).toContain("application/pdf");
+    expect(res.rawPayload.slice(0, 4).toString()).toBe("%PDF");
+    await app.inject({ method: "DELETE", url: `/api/admin/classes/${klass.id}`, headers: auth() });
+  });
+
+  it("PDF — 404 pour un élève inexistant", async () => {
+    const res = await app.inject({ method: "GET", url: "/api/students/999999/bulletin/pdf", headers: auth() });
+    expect(res.statusCode).toBe(404);
+  });
 });

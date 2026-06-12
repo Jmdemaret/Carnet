@@ -45,6 +45,162 @@ export async function buildBulletinData(studentId, periodCode) {
   };
 }
 
+/** Bulletin annuel d'une matière (% par période + Savoir être). Null si élève absent. */
+export async function buildAnnualBulletin(studentId) {
+  const student = await loadStudent(studentId);
+  if (!student) return null;
+
+  const periods = await prisma.period.findMany({ orderBy: { debut: "asc" } });
+  const taught = await prisma.evaluation.findMany({
+    where: { klassId: student.klassId }, select: { subjectId: true }, distinct: ["subjectId"],
+  });
+  let subjects;
+  if (taught.length) {
+    subjects = await prisma.subject.findMany({ where: { id: { in: taught.map((e) => e.subjectId) } }, orderBy: { id: "asc" } });
+  } else {
+    const cs = await prisma.classSubject.findMany({ where: { klassId: student.klassId }, include: { subject: true } });
+    subjects = cs.map((c) => c.subject);
+  }
+
+  const grades = await prisma.grade.findMany({
+    where: { studentId },
+    include: { evaluation: { select: { subjectId: true, periodId: true, ponderation: true, bareme: true } } },
+  });
+  const annexes = await prisma.bulletinAnnex.findMany({ where: { studentId } });
+  const annexByKey = new Map(annexes.map((a) => [`${a.subjectId}-${a.periodId}`, a]));
+
+  const subjectsOut = subjects.map((s) => {
+    const pct = {}, comportement = {}, materiel = {};
+    for (const p of periods) {
+      const g = grades
+        .filter((x) => x.evaluation.subjectId === s.id && x.evaluation.periodId === p.id)
+        .map((x) => ({ note: x.note, bareme: x.evaluation.bareme, ponderation: x.evaluation.ponderation, status: x.status }));
+      pct[p.code] = periodPercent(g);
+      const a = annexByKey.get(`${s.id}-${p.id}`);
+      comportement[p.code] = a?.comportement ?? null;
+      materiel[p.code] = a?.materiel ?? null;
+    }
+    return { subject: { id: s.id, nom: s.nom, abbr: s.abbr, hue: s.hue }, pct, comportement, materiel };
+  });
+
+  const titulaire = student.klass.titulaireId
+    ? (await prisma.user.findUnique({ where: { id: student.klass.titulaireId } }))?.nom || null
+    : null;
+
+  return {
+    student: { id: student.id, prenom: student.prenom, nom: student.nom },
+    klass: student.klass.nom,
+    anneeScolaire: student.klass.anneeScolaire,
+    titulaire,
+    periods: periods.map((p) => ({ code: p.code, label: p.label })),
+    subjects: subjectsOut,
+  };
+}
+
+/** PDF du bulletin annuel (design papier FW-B : grille % + Savoir être + observations). */
+function buildAnnualBulletinPdf(data) {
+  return new Promise((resolve, reject) => {
+    const { student, klass, anneeScolaire, titulaire, periods, subjects } = data;
+    const INK = "#1a1c1f", SOFT = "#555", LINE = "#2b2b2b", MUTE = "#999";
+    const pctTxt = (v) => (v == null ? "N/A" : `${v.toFixed(1).replace(".", ",")} %`);
+
+    const doc = new PDFDocument({ size: "A4", margin: 42, autoFirstPage: true });
+    const chunks = [];
+    doc.on("data", (c) => chunks.push(c));
+    doc.on("end", () => resolve(Buffer.concat(chunks)));
+    doc.on("error", reject);
+
+    const margin = 42;
+    const W = doc.page.width - margin * 2;
+    let y = margin;
+
+    // En-tête
+    doc.font("Helvetica-Bold").fontSize(8).fillColor(SOFT).text("BULLETIN · FW-B", margin, y);
+    doc.font("Helvetica-Bold").fontSize(18).fillColor(INK).text("Bulletin de Néerlandais", margin, y + 12);
+    doc.font("Helvetica").fontSize(9.5).fillColor(SOFT)
+      .text(`Année scolaire ${anneeScolaire} · Classe ${klass}${titulaire ? ` · Titulaire : ${titulaire}` : ""}`, margin, y + 36);
+    doc.font("Helvetica-Bold").fontSize(13).fillColor(INK)
+      .text(`${student.prenom} ${student.nom}`, margin, y + 8, { width: W, align: "right" });
+    doc.font("Helvetica").fontSize(9).fillColor(SOFT)
+      .text(`N° ${student.id}`, margin, y + 26, { width: W, align: "right" });
+    y += 54;
+    doc.moveTo(margin, y).lineTo(margin + W, y).lineWidth(1.5).strokeColor(LINE).stroke();
+    y += 14;
+
+    const nP = periods.length || 1;
+    const labW = 88, subW = 96;          // colonnes de gauche (catégorie + sous-catégorie)
+    const pW = (W - labW - subW) / nP;    // colonnes périodes
+    const rh = 26;                        // hauteur de ligne
+    const box = (x, yy, w, h) => doc.rect(x, yy, w, h).lineWidth(0.8).strokeColor(LINE).stroke();
+    const ctext = (t, x, yy, w, opt = {}) => doc.text(t, x, yy + (rh - (opt.fs || 10)) / 2 - 1, { width: w, align: "center", ...opt });
+
+    for (const s of subjects) {
+      // Ligne d'en-tête matière
+      box(margin, y, labW + subW, rh);
+      doc.font("Helvetica-Bold").fontSize(13).fillColor(INK)
+        .text(s.subject.nom.toUpperCase(), margin + 8, y + 6, { width: labW + subW - 12, characterSpacing: 1 });
+      periods.forEach((p, i) => {
+        const x = margin + labW + subW + i * pW;
+        box(x, y, pW, rh);
+        doc.font("Helvetica").fontSize(9).fillColor(INK); ctext(p.label || p.code, x, y, pW, { fs: 9 });
+      });
+      y += rh;
+
+      // Savoir faire (%)
+      box(margin, y, labW, rh); box(margin + labW, y, subW, rh);
+      doc.font("Helvetica-Oblique").fontSize(9.5).fillColor(INK).text("Savoir faire", margin + 6, y + 8, { width: labW - 8 });
+      periods.forEach((p, i) => {
+        const x = margin + labW + subW + i * pW;
+        box(x, y, pW, rh);
+        doc.font("Helvetica-Bold").fontSize(10).fillColor(INK); ctext(pctTxt(s.pct[p.code]), x, y, pW);
+      });
+      y += rh;
+
+      // Savoir être : Comportement / Matériel
+      const rows = [["Comportement", "comportement"], ["Matériel", "materiel"]];
+      box(margin, y, labW, rh * 2);
+      doc.font("Helvetica-Oblique").fontSize(9.5).fillColor(INK).text("Savoir être", margin + 6, y + rh - 5, { width: labW - 8 });
+      rows.forEach(([lbl, key], ri) => {
+        const yy = y + ri * rh;
+        box(margin + labW, yy, subW, rh);
+        doc.font("Helvetica").fontSize(9.5).fillColor(INK); ctext(lbl, margin + labW, yy, subW, { fs: 9.5 });
+        periods.forEach((p, i) => {
+          const x = margin + labW + subW + i * pW;
+          box(x, yy, pW, rh);
+          const v = s[key][p.code];
+          doc.font("Helvetica").fontSize(9.5).fillColor(v ? INK : MUTE); ctext(v || "N/A", x, yy, pW, { fs: 9.5 });
+        });
+      });
+      y += rh * 2 + 10;
+    }
+
+    doc.font("Helvetica").fontSize(8).fillColor("#777")
+      .text("Comportement / Matériel : TB · B · S · F · N/A", margin, y);
+    y += 18;
+
+    // Observations — Remarques
+    doc.font("Helvetica-Bold").fontSize(13).fillColor(INK)
+      .text("OBSERVATIONS — REMARQUES", margin, y, { width: W, align: "center", characterSpacing: 2 });
+    y += 24;
+
+    const sigW = 130, obsLabW = 74, obsW = W - obsLabW - sigW;
+    // En-tête signature
+    box(margin + obsLabW + obsW, y, sigW, rh);
+    doc.font("Helvetica").fontSize(9).fillColor(INK); ctext("Signature des parents", margin + obsLabW + obsW, y, sigW, { fs: 9 });
+    y += rh;
+    const obsH = 52;
+    for (const p of periods) {
+      box(margin, y, obsLabW, obsH);
+      doc.font("Helvetica").fontSize(9).fillColor(INK).text(p.label || p.code, margin, y + obsH / 2 - 6, { width: obsLabW, align: "center" });
+      box(margin + obsLabW, y, obsW, obsH);
+      box(margin + obsLabW + obsW, y, sigW, obsH);
+      y += obsH;
+    }
+
+    doc.end();
+  });
+}
+
 /** Build a PDF buffer from bulletin data. */
 function buildBulletinPdf(data, includeRemarks) {
   return new Promise((resolve, reject) => {
@@ -374,57 +530,9 @@ export async function studentRoutes(app) {
   app.get("/api/students/:id/bulletin-annuel", { preHandler: app.requireAuth }, async (request, reply) => {
     const studentId = Number(request.params.id);
     if (!Number.isInteger(studentId)) return reply.code(400).send({ error: "ID invalide" });
-    const student = await loadStudent(studentId);
-    if (!student) return reply.code(404).send({ error: "Élève introuvable" });
-
-    const periods = await prisma.period.findMany({ orderBy: { debut: "asc" } });
-
-    // Matières réellement enseignées dans la classe (≥1 évaluation) ; sinon les
-    // matières simplement rattachées à la classe.
-    const taught = await prisma.evaluation.findMany({
-      where: { klassId: student.klassId }, select: { subjectId: true }, distinct: ["subjectId"],
-    });
-    let subjects;
-    if (taught.length) {
-      subjects = await prisma.subject.findMany({ where: { id: { in: taught.map((e) => e.subjectId) } }, orderBy: { id: "asc" } });
-    } else {
-      const cs = await prisma.classSubject.findMany({ where: { klassId: student.klassId }, include: { subject: true } });
-      subjects = cs.map((c) => c.subject);
-    }
-
-    const grades = await prisma.grade.findMany({
-      where: { studentId },
-      include: { evaluation: { select: { subjectId: true, periodId: true, ponderation: true, bareme: true } } },
-    });
-    const annexes = await prisma.bulletinAnnex.findMany({ where: { studentId } });
-    const annexByKey = new Map(annexes.map((a) => [`${a.subjectId}-${a.periodId}`, a]));
-
-    const subjectsOut = subjects.map((s) => {
-      const pct = {}, comportement = {}, materiel = {};
-      for (const p of periods) {
-        const g = grades
-          .filter((x) => x.evaluation.subjectId === s.id && x.evaluation.periodId === p.id)
-          .map((x) => ({ note: x.note, bareme: x.evaluation.bareme, ponderation: x.evaluation.ponderation, status: x.status }));
-        pct[p.code] = periodPercent(g);
-        const a = annexByKey.get(`${s.id}-${p.id}`);
-        comportement[p.code] = a?.comportement ?? null;
-        materiel[p.code] = a?.materiel ?? null;
-      }
-      return { subject: { id: s.id, nom: s.nom, abbr: s.abbr, hue: s.hue }, pct, comportement, materiel };
-    });
-
-    const titulaire = student.klass.titulaireId
-      ? (await prisma.user.findUnique({ where: { id: student.klass.titulaireId } }))?.nom || null
-      : null;
-
-    return {
-      student: { id: student.id, prenom: student.prenom, nom: student.nom },
-      klass: student.klass.nom,
-      anneeScolaire: student.klass.anneeScolaire,
-      titulaire,
-      periods: periods.map((p) => ({ code: p.code, label: p.label })),
-      subjects: subjectsOut,
-    };
+    const data = await buildAnnualBulletin(studentId);
+    if (!data) return reply.code(404).send({ error: "Élève introuvable" });
+    return data;
   });
 
   // Enregistre/efface les appréciations Savoir être (Comportement / Matériel)
@@ -452,17 +560,16 @@ export async function studentRoutes(app) {
     return { id: annex.id, comportement: annex.comportement, materiel: annex.materiel };
   });
 
+  // PDF du bulletin annuel (nouveau design papier FW-B en %).
   app.get("/api/students/:id/bulletin/pdf", { preHandler: app.requireAuth }, async (request, reply) => {
     const studentId = Number(request.params.id);
     if (!Number.isInteger(studentId)) return reply.code(400).send({ error: "ID invalide" });
-    const periodCode = request.query.period || "P2";
-    const includeRemarks = request.query.remarks === "1" || request.query.remarks === "true";
 
-    const data = await buildBulletinData(studentId, periodCode);
+    const data = await buildAnnualBulletin(studentId);
     if (!data) return reply.code(404).send({ error: "Élève introuvable" });
 
-    const buffer = await buildBulletinPdf(data, includeRemarks);
-    const filename = `bulletin-${data.student.nom}-${periodCode}.pdf`;
+    const buffer = await buildAnnualBulletinPdf(data);
+    const filename = `bulletin-${data.student.nom}.pdf`;
 
     return reply
       .header("Content-Type", "application/pdf")
