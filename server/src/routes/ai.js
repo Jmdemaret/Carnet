@@ -1,8 +1,20 @@
-import Anthropic from "@anthropic-ai/sdk";
 import { prisma } from "../prisma.js";
 import { buildBulletinData } from "./students.js";
 import { buildRemarkPrompt, SYSTEM_PROMPT, buildTemplateRemark } from "../services/remark.js";
 import { studentTrend } from "./classes.js";
+import { generateText } from "../services/ai-provider.js";
+
+// Charge la config IA active (DB) avec repli sur ANTHROPIC_API_KEY (rétrocompat).
+async function loadAiConfig() {
+  const row = await prisma.aiConfig.findFirst();
+  if (row && row.enabled && row.apiKey) {
+    return { provider: row.provider, apiKey: row.apiKey, model: row.model || null };
+  }
+  if (process.env.ANTHROPIC_API_KEY) {
+    return { provider: "anthropic", apiKey: process.env.ANTHROPIC_API_KEY, model: "claude-haiku-4-5" };
+  }
+  return null;
+}
 
 export async function aiRoutes(app) {
   app.post(
@@ -78,8 +90,9 @@ export async function aiRoutes(app) {
       }
 
       // ── IA path (opt-in) ──────────────────────────────────────────────────
-      if (!process.env.ANTHROPIC_API_KEY) {
-        return reply.code(503).send({ error: "IA non configurée (ANTHROPIC_API_KEY absente)" });
+      const aiConfig = await loadAiConfig();
+      if (!aiConfig) {
+        return reply.code(503).send({ error: "IA non configurée. Renseigne un fournisseur et une clé dans Administration → Paramètres → Assistant IA." });
       }
 
       // Build prompt context
@@ -103,23 +116,9 @@ export async function aiRoutes(app) {
 
       const userPrompt = buildRemarkPrompt(ctx);
 
-      // Call Anthropic API
       try {
-        const client = new Anthropic();
-        const msg = await client.messages.create({
-          model: "claude-haiku-4-5",
-          max_tokens: 400,
-          system: SYSTEM_PROMPT,
-          messages: [{ role: "user", content: userPrompt }],
-        });
-
-        const remark = msg.content
-          .filter((b) => b.type === "text")
-          .map((b) => b.text)
-          .join("")
-          .trim();
-
-        return { remark, engine: "ia" };
+        const remark = await generateText(aiConfig, SYSTEM_PROMPT, userPrompt, { maxTokens: 400 });
+        return { remark, engine: "ia", provider: aiConfig.provider };
       } catch (e) {
         request.log?.error?.(e);
         return reply.code(502).send({ error: "Échec de la génération IA" });

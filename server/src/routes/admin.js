@@ -379,6 +379,48 @@ export async function adminRoutes(app) {
   });
 
   // ──────────────────────────────────────────────
+  // CONFIG IA (assistant — fournisseur + clé)
+  // ──────────────────────────────────────────────
+
+  function aiConfigView(row) {
+    const key = row?.apiKey || "";
+    return {
+      provider: row?.provider || "anthropic",
+      model: row?.model || "",
+      enabled: !!row?.enabled,
+      hasKey: !!key,
+      keyHint: key ? "••••" + key.slice(-4) : "",
+    };
+  }
+
+  app.get("/api/admin/ai-config", { preHandler: app.requireAdmin }, async () => {
+    const row = await prisma.aiConfig.findFirst();
+    return aiConfigView(row); // la clé n'est jamais renvoyée en clair
+  });
+
+  app.put("/api/admin/ai-config", { preHandler: app.requireAdmin }, async (request, reply) => {
+    const body = request.body || {};
+    const data = {};
+    if (body.provider !== undefined) {
+      if (!["anthropic", "gemini"].includes(body.provider)) {
+        return reply.code(400).send({ error: "provider doit être 'anthropic' ou 'gemini'" });
+      }
+      data.provider = body.provider;
+    }
+    if (body.model !== undefined) data.model = body.model ? String(body.model).trim() : null;
+    if (body.enabled !== undefined) data.enabled = Boolean(body.enabled);
+    // La clé n'est remplacée que si une nouvelle valeur non vide est fournie.
+    if (typeof body.apiKey === "string" && body.apiKey.trim() !== "") data.apiKey = body.apiKey.trim();
+    if (body.clearKey === true) data.apiKey = null;
+
+    const existing = await prisma.aiConfig.findFirst();
+    const row = existing
+      ? await prisma.aiConfig.update({ where: { id: existing.id }, data })
+      : await prisma.aiConfig.create({ data: { provider: data.provider || "anthropic", model: data.model ?? null, enabled: data.enabled ?? false, apiKey: data.apiKey ?? null } });
+    return aiConfigView(row);
+  });
+
+  // ──────────────────────────────────────────────
   // ROLES
   // ──────────────────────────────────────────────
 
