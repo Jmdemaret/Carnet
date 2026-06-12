@@ -193,6 +193,7 @@ export async function adminRoutes(app) {
       prisma.session.deleteMany({ where: { klassId: id } }),
       prisma.scheduleSlot.deleteMany({ where: { klassId: id } }),
       prisma.behaviorEntry.deleteMany({ where: { studentId: { in: sids } } }),
+      prisma.bulletinAnnex.deleteMany({ where: { studentId: { in: sids } } }),
       prisma.studentTrouble.deleteMany({ where: { studentId: { in: sids } } }),
       prisma.parentMessage.deleteMany({ where: { studentId: { in: sids } } }),
       prisma.classSubject.deleteMany({ where: { klassId: id } }),

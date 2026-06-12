@@ -33,6 +33,7 @@ export const TABLES = [
   "gradeSection",
   "behaviorEntry",
   "parentMessage",
+  "bulletinAnnex",
 ];
 
 // Tables résumées dans l'aperçu d'une sauvegarde.

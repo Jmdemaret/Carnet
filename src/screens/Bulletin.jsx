@@ -1,11 +1,14 @@
 // Bulletin.jsx — Bulletin annuel d'une matière, design repris du bulletin papier
 // FW-B de néerlandais : grille Savoir faire (%) / Savoir être (Comportement,
 // Matériel) sur les périodes, puis Observations-Remarques + signatures.
+// Comportement / Matériel sont éditables (valeurs TB/B/S/F, vide = N/A) et
+// repris des fichiers Excel à l'import.
 import { useEffect, useState } from "react";
 import { Btn, Card, Icon } from "../components.jsx";
 import { api } from "../api.js";
 
 const pct = (v) => (v == null ? "N/A" : `${v.toFixed(1).replace(".", ",")} %`);
+const ANNEX_OPTIONS = ["TB", "B", "S", "F"];
 
 export function ScreenBulletin({ klassId }) {
   const [students, setStudents] = useState([]);
@@ -62,7 +65,7 @@ export function ScreenBulletin({ klassId }) {
             <Btn kind="primary" icon="print" onClick={() => window.print()} style={{ justifyContent: "center" }}>Imprimer / Enregistrer en PDF</Btn>
           </div>
           <p style={{ fontSize: 12, color: "var(--ink-soft)", margin: "12px 0 0", lineHeight: 1.5 }}>
-            Le résultat « Savoir faire » est en pourcentage : somme des points obtenus / somme des pondérations. Comportement, Matériel et Observations sont à compléter à la main (N/A si non renseigné).
+            « Savoir faire » = somme des points / somme des pondérations. <b>Comportement</b> et <b>Matériel</b> sont modifiables (TB, B, S, F — vide = N/A) et enregistrés automatiquement. Les observations sont à compléter à la main.
           </p>
         </Card>
       </div>
@@ -75,10 +78,40 @@ export function ScreenBulletin({ klassId }) {
 }
 
 function BulletinSheet({ bulletin }) {
-  const { student, klass, anneeScolaire, titulaire, periods, subjects } = bulletin;
+  const { student, klass, anneeScolaire, titulaire, periods } = bulletin;
+  const studentId = student.id;
+  const [subjects, setSubjects] = useState(bulletin.subjects);
+  useEffect(() => setSubjects(bulletin.subjects), [bulletin.subjects]);
+
   const cols = periods.length || 1;
   const cell = { border: "1px solid #2b2b2b", padding: "10px 8px", textAlign: "center", verticalAlign: "middle" };
   const left = { ...cell, textAlign: "left", fontStyle: "italic", fontWeight: 600, width: 120 };
+
+  async function saveAnnex(subjectId, code, field, value) {
+    const cur = subjects.find((s) => s.subject.id === subjectId);
+    const next = value || null;
+    setSubjects((prev) => prev.map((s) => s.subject.id === subjectId
+      ? { ...s, [field]: { ...s[field], [code]: next } } : s));
+    const body = {
+      periodCode: code, subjectId,
+      comportement: field === "comportement" ? next : cur.comportement[code],
+      materiel: field === "materiel" ? next : cur.materiel[code],
+    };
+    try { await api(`/students/${studentId}/bulletin-annex`, { method: "PUT", body: JSON.stringify(body) }); }
+    catch { /* re-sync si échec */ setSubjects(bulletin.subjects); }
+  }
+
+  const AnnexSelect = ({ value, onChange }) => {
+    const opts = value && !ANNEX_OPTIONS.includes(value) ? [value, ...ANNEX_OPTIONS] : ANNEX_OPTIONS;
+    return (
+      <select value={value || ""} onChange={(e) => onChange(e.target.value)} title="Comportement / Matériel"
+        style={{ width: "100%", border: "none", background: "transparent", textAlign: "center", textAlignLast: "center",
+          fontFamily: "var(--font-ui)", fontSize: 13, fontWeight: 600, color: value ? "#1a1c1f" : "#999", cursor: "pointer", outline: "none", appearance: "none" }}>
+        <option value="">N/A</option>
+        {opts.map((o) => <option key={o} value={o}>{o}</option>)}
+      </select>
+    );
+  };
 
   return (
     <div className="bulletin-sheet" style={{ width: 760, background: "#fff", color: "#1a1c1f", borderRadius: 4,
@@ -96,9 +129,9 @@ function BulletinSheet({ bulletin }) {
         </div>
       </div>
 
-      {/* Grille par matière (Savoir faire % / Savoir être) */}
+      {/* Grille par matière (Savoir faire % / Savoir être éditable) */}
       {subjects.map((s) => (
-        <table key={s.subject.id} style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5, marginBottom: 18 }}>
+        <table key={s.subject.id} style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5, marginBottom: 14 }}>
           <thead>
             <tr>
               <th colSpan={2} style={{ ...cell, textAlign: "left", paddingLeft: 14, fontSize: 18, fontWeight: 800, letterSpacing: 4, textTransform: "uppercase", fontFamily: "var(--font-display)" }}>{s.subject.nom}</th>
@@ -118,18 +151,27 @@ function BulletinSheet({ bulletin }) {
             <tr>
               <td style={left} rowSpan={2}>Savoir être</td>
               <td style={cell}>Comportement</td>
-              {periods.map((p) => <td key={p.code} style={{ ...cell, color: "#888" }}>N/A</td>)}
+              {periods.map((p) => (
+                <td key={p.code} style={{ ...cell, padding: "4px 2px" }}>
+                  <AnnexSelect value={s.comportement?.[p.code]} onChange={(v) => saveAnnex(s.subject.id, p.code, "comportement", v)} />
+                </td>
+              ))}
             </tr>
             <tr>
               <td style={cell}>Matériel</td>
-              {periods.map((p) => <td key={p.code} style={{ ...cell, color: "#888" }}>N/A</td>)}
+              {periods.map((p) => (
+                <td key={p.code} style={{ ...cell, padding: "4px 2px" }}>
+                  <AnnexSelect value={s.materiel?.[p.code]} onChange={(v) => saveAnnex(s.subject.id, p.code, "materiel", v)} />
+                </td>
+              ))}
             </tr>
           </tbody>
         </table>
       ))}
+      <div style={{ fontSize: 11, color: "#777", margin: "0 0 14px 2px" }}>Comportement / Matériel : TB · B · S · F · N/A (modifiable, repris de l'Excel quand disponible).</div>
 
       {/* Observations - Remarques */}
-      <div style={{ textAlign: "center", fontSize: 18, fontWeight: 800, letterSpacing: 6, textTransform: "uppercase", fontFamily: "var(--font-display)", margin: "26px 0 12px" }}>
+      <div style={{ textAlign: "center", fontSize: 18, fontWeight: 800, letterSpacing: 6, textTransform: "uppercase", fontFamily: "var(--font-display)", margin: "20px 0 12px" }}>
         Observations — Remarques
       </div>
       <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>

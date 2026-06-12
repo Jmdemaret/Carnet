@@ -56,6 +56,11 @@ function parseSheet(rows) {
     evals.push({ col: c, titre, bareme, date });
   }
 
+  // Colonnes Savoir être (Comportement / Matériel) repérées par l'en-tête.
+  const denorm = (s) => String(s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  let compCol = -1, matCol = -1;
+  titleRow.forEach((h, i) => { const n = denorm(h); if (n.includes("comportement")) compCol = i; if (n.includes("materiel")) matCol = i; });
+
   // Élèves.
   const students = [];
   for (let i = start; i < rows.length; i++) {
@@ -63,7 +68,7 @@ function parseSheet(rows) {
     if (!/^\d+$/.test(String(r[0]).trim()) || String(r[1]).trim() === "") break;
     students.push({ name: String(r[1]).trim(), cells: r });
   }
-  return { evals, students };
+  return { evals, students, compCol, matCol };
 }
 
 const ABSENT = /^(a|abs|absent|abst)$/i;
@@ -192,13 +197,30 @@ async function main() {
           gradeCount++;
         }
       }
-      summary.push({ classe: klassNom, periode: pcode, evals: parsed.evals.length, eleves: result.size, cotes: gradeCount, non_rapproches: unmatched, sans_cote: unusedRoster });
+      // Appréciations Savoir être (Comportement / Matériel) — valeurs TB/B/S/F.
+      let annexCount = 0;
+      if (parsed.compCol >= 0 || parsed.matCol >= 0) {
+        for (const s of parsed.students) {
+          const sid = result.get(s.name);
+          if (!sid) continue;
+          const comp = parsed.compCol >= 0 ? String(s.cells[parsed.compCol] || "").trim() : "";
+          const mat = parsed.matCol >= 0 ? String(s.cells[parsed.matCol] || "").trim() : "";
+          if (comp === "" && mat === "") continue; // rien à écrire → reste N/A
+          await prisma.bulletinAnnex.upsert({
+            where: { studentId_periodId_subjectId: { studentId: sid, periodId: period.id, subjectId: nl.id } },
+            update: { comportement: comp || null, materiel: mat || null },
+            create: { studentId: sid, periodId: period.id, subjectId: nl.id, comportement: comp || null, materiel: mat || null },
+          });
+          annexCount++;
+        }
+      }
+      summary.push({ classe: klassNom, periode: pcode, evals: parsed.evals.length, eleves: result.size, cotes: gradeCount, annexes: annexCount, non_rapproches: unmatched, sans_cote: unusedRoster });
     }
   }
 
   console.log("\n===== RAPPORT D'IMPORT =====");
   for (const s of summary) {
-    console.log(`\n${s.classe} ${s.periode} : ${s.evals} évals, ${s.eleves} élèves rapprochés, ${s.cotes} cotes`);
+    console.log(`\n${s.classe} ${s.periode} : ${s.evals} évals, ${s.eleves} élèves rapprochés, ${s.cotes} cotes, ${s.annexes} appréciations (comp./mat.)`);
     if (s.non_rapproches.length) console.log(`   ⚠ noms Excel NON rapprochés : ${s.non_rapproches.join(" | ")}`);
     if (s.sans_cote.length) console.log(`   ⚠ élèves de la classe sans cote : ${s.sans_cote.join(" | ")}`);
   }

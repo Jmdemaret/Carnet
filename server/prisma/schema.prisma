@@ -253,6 +253,19 @@ model ParentMessage {
   student   Student? @relation(fields: [studentId], references: [id])
 }
 
+// Appréciations « Savoir être » du bulletin (Comportement / Matériel), par élève,
+// période et matière. Valeurs courtes (ex. TB / B / S / F). Vide = N/A à l'affichage.
+model BulletinAnnex {
+  id           Int     @id @default(autoincrement())
+  studentId    Int
+  periodId     Int
+  subjectId    Int
+  comportement String?
+  materiel     String?
+
+  @@unique([studentId, periodId, subjectId])
+}
+
 // Sauvegarde nommée : instantané complet de la base à un instant T.
 // Sert de backup, de restauration et de retour en arrière. Cette table est
 // elle-même EXCLUE des dumps/restaurations pour que l'historique survive.
