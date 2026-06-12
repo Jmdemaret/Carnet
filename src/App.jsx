@@ -111,10 +111,10 @@ export default function App() {
             classes={classes} klassId={klass?.id} onKlass={(id) => setKlass(classes.find((c) => c.id === id) || null)} periods={periods} />
         </div>
         <main className="main-scroll" style={{ flex: 1, overflowY: "auto", padding: "var(--gap)" }}>
-          {route === "dashboard" && <ScreenDashboard period={period} klassId={klass?.id} onOpenEleve={openEleve} />}
+          {route === "dashboard" && <ScreenDashboard period={period} klassId={klass?.id} klass={klass} onOpenEleve={openEleve} />}
           {route === "eleves" && <ScreenEleves klassId={klass?.id} onOpenEleve={openEleve} />}
           {route === "eleve" && <ScreenEleve studentId={eleve?.id} period={period} />}
-          {route === "evals" && <ScreenEvaluations period={period} klassId={klass?.id} />}
+          {route === "evals" && <ScreenEvaluations period={period} klassId={klass?.id} klassNiveau={klass?.niveau} />}
           {route === "journal" && <ScreenJournal klassId={klass?.id} period={period} />}
           {route === "injection" && <ScreenInjection />}
           {route === "analyse" && <ScreenAnalyse period={period} klassId={klass?.id} onOpenEleve={openEleve} />}
