@@ -130,68 +130,69 @@ function buildAnnualBulletinPdf(data) {
     const nP = periods.length || 1;
     const labW = 88, subW = 96;          // colonnes de gauche (catégorie + sous-catégorie)
     const pW = (W - labW - subW) / nP;    // colonnes périodes
-    const rh = 26;                        // hauteur de ligne
-    const box = (x, yy, w, h) => doc.rect(x, yy, w, h).lineWidth(0.8).strokeColor(LINE).stroke();
-    const ctext = (t, x, yy, w, opt = {}) => doc.text(t, x, yy + (rh - (opt.fs || 10)) / 2 - 1, { width: w, align: "center", ...opt });
+    const rh = 30;                        // hauteur de ligne
+    const box = (x, yy, w, h) => doc.rect(x, yy, w, h).lineWidth(1).strokeColor(LINE).stroke();
+    const ctext = (t, x, yy, w, opt = {}) => doc.text(t, x, yy + (rh - (opt.fs || 11)) / 2 - 1, { width: w, align: "center", ...opt });
 
     for (const s of subjects) {
       // Ligne d'en-tête matière
       box(margin, y, labW + subW, rh);
-      doc.font("Helvetica-Bold").fontSize(13).fillColor(INK)
-        .text(s.subject.nom.toUpperCase(), margin + 8, y + 6, { width: labW + subW - 12, characterSpacing: 1 });
+      doc.font("Helvetica-Bold").fontSize(15).fillColor(INK)
+        .text(s.subject.nom.toUpperCase(), margin + 8, y + 8, { width: labW + subW - 12, characterSpacing: 1.5 });
       periods.forEach((p, i) => {
         const x = margin + labW + subW + i * pW;
         box(x, y, pW, rh);
-        doc.font("Helvetica").fontSize(9).fillColor(INK); ctext(p.label || p.code, x, y, pW, { fs: 9 });
+        doc.font("Helvetica-Bold").fontSize(11).fillColor(INK); ctext(p.label || p.code, x, y, pW, { fs: 11 });
       });
       y += rh;
 
       // Savoir faire (%)
       box(margin, y, labW, rh); box(margin + labW, y, subW, rh);
-      doc.font("Helvetica-Oblique").fontSize(9.5).fillColor(INK).text("Savoir faire", margin + 6, y + 8, { width: labW - 8 });
+      doc.font("Helvetica-BoldOblique").fontSize(11.5).fillColor(INK).text("Savoir faire", margin + 6, y + 10, { width: labW - 8 });
       periods.forEach((p, i) => {
         const x = margin + labW + subW + i * pW;
         box(x, y, pW, rh);
-        doc.font("Helvetica-Bold").fontSize(10).fillColor(INK); ctext(pctTxt(s.pct[p.code]), x, y, pW);
+        doc.font("Helvetica-Bold").fontSize(13).fillColor(INK); ctext(pctTxt(s.pct[p.code]), x, y, pW, { fs: 13 });
       });
       y += rh;
 
       // Savoir être : Comportement / Matériel
       const rows = [["Comportement", "comportement"], ["Matériel", "materiel"]];
       box(margin, y, labW, rh * 2);
-      doc.font("Helvetica-Oblique").fontSize(9.5).fillColor(INK).text("Savoir être", margin + 6, y + rh - 5, { width: labW - 8 });
+      doc.font("Helvetica-BoldOblique").fontSize(11.5).fillColor(INK).text("Savoir être", margin + 6, y + rh - 3, { width: labW - 8 });
       rows.forEach(([lbl, key], ri) => {
         const yy = y + ri * rh;
         box(margin + labW, yy, subW, rh);
-        doc.font("Helvetica").fontSize(9.5).fillColor(INK); ctext(lbl, margin + labW, yy, subW, { fs: 9.5 });
+        doc.font("Helvetica-Bold").fontSize(10.5).fillColor(INK); ctext(lbl, margin + labW, yy, subW, { fs: 10.5 });
         periods.forEach((p, i) => {
           const x = margin + labW + subW + i * pW;
           box(x, yy, pW, rh);
           const v = s[key][p.code];
-          doc.font("Helvetica").fontSize(9.5).fillColor(v ? INK : MUTE); ctext(v || "N/A", x, yy, pW, { fs: 9.5 });
+          doc.font("Helvetica-Bold").fontSize(12.5).fillColor(v ? INK : MUTE); ctext(v || "N/A", x, yy, pW, { fs: 12.5 });
         });
       });
-      y += rh * 2 + 10;
+      y += rh * 2 + 12;
     }
 
-    doc.font("Helvetica").fontSize(8).fillColor("#777")
-      .text("Comportement / Matériel : TB · B · S · F · N/A", margin, y);
-    y += 18;
+    doc.font("Helvetica").fontSize(8.5).fillColor("#555")
+      .text("E Excellent · TB Très bien · B Bien · S Satisfaisant · F Faible · I Insuffisant · N/A non renseigné", margin, y, { width: W });
+    y += 20;
 
     // Observations — Remarques
-    doc.font("Helvetica-Bold").fontSize(13).fillColor(INK)
-      .text("OBSERVATIONS — REMARQUES", margin, y, { width: W, align: "center", characterSpacing: 2 });
-    y += 24;
+    doc.font("Helvetica-Bold").fontSize(15).fillColor(INK)
+      .text("OBSERVATIONS — REMARQUES", margin, y, { width: W, align: "center", characterSpacing: 2.5 });
+    y += 28;
 
     const sigW = 130, obsLabW = 74, obsW = W - obsLabW - sigW;
     // En-tête signature
     box(margin + obsLabW + obsW, y, sigW, rh);
-    doc.font("Helvetica").fontSize(9).fillColor(INK); ctext("Signature des parents", margin + obsLabW + obsW, y, sigW, { fs: 9 });
+    doc.font("Helvetica-Bold").fontSize(10).fillColor(INK); ctext("Signature des parents", margin + obsLabW + obsW, y, sigW, { fs: 10 });
     y += rh;
-    const obsH = 52;
+    // Les lignes d'observations remplissent tout le bas de la page (de la place dispo).
+    const obsH = Math.max(72, Math.floor((doc.page.height - margin - y) / (periods.length || 1)));
     for (const p of periods) {
       box(margin, y, obsLabW, obsH);
-      doc.font("Helvetica").fontSize(9).fillColor(INK).text(p.label || p.code, margin, y + obsH / 2 - 6, { width: obsLabW, align: "center" });
+      doc.font("Helvetica-Bold").fontSize(10.5).fillColor(INK).text(p.label || p.code, margin, y + obsH / 2 - 7, { width: obsLabW, align: "center" });
       box(margin + obsLabW, y, obsW, obsH);
       box(margin + obsLabW + obsW, y, sigW, obsH);
       y += obsH;

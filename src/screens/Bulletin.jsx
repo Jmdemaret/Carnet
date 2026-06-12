@@ -8,7 +8,7 @@ import { Btn, Card, Icon } from "../components.jsx";
 import { api, getToken } from "../api.js";
 
 const pct = (v) => (v == null ? "N/A" : `${v.toFixed(1).replace(".", ",")} %`);
-const ANNEX_OPTIONS = ["TB", "B", "S", "F"];
+const ANNEX_OPTIONS = ["E", "TB", "B", "S", "F", "I"];
 
 export function ScreenBulletin({ klassId }) {
   const [students, setStudents] = useState([]);
@@ -102,8 +102,8 @@ function BulletinSheet({ bulletin }) {
   useEffect(() => setSubjects(bulletin.subjects), [bulletin.subjects]);
 
   const cols = periods.length || 1;
-  const cell = { border: "1px solid #2b2b2b", padding: "10px 8px", textAlign: "center", verticalAlign: "middle" };
-  const left = { ...cell, textAlign: "left", fontStyle: "italic", fontWeight: 600, width: 120 };
+  const cell = { border: "1.3px solid #1c1c1c", padding: "10px 8px", textAlign: "center", verticalAlign: "middle", color: "#111" };
+  const left = { ...cell, textAlign: "left", fontStyle: "italic", fontWeight: 800, fontSize: 14, width: 120 };
 
   async function saveAnnex(subjectId, code, field, value) {
     const cur = subjects.find((s) => s.subject.id === subjectId);
@@ -124,7 +124,7 @@ function BulletinSheet({ bulletin }) {
     return (
       <select value={value || ""} onChange={(e) => onChange(e.target.value)} title="Comportement / Matériel"
         style={{ width: "100%", border: "none", background: "transparent", textAlign: "center", textAlignLast: "center",
-          fontFamily: "var(--font-ui)", fontSize: 13, fontWeight: 600, color: value ? "#1a1c1f" : "#999", cursor: "pointer", outline: "none", appearance: "none" }}>
+          fontFamily: "var(--font-ui)", fontSize: 15, fontWeight: 800, color: value ? "#111" : "#999", cursor: "pointer", outline: "none", appearance: "none" }}>
         <option value="">N/A</option>
         {opts.map((o) => <option key={o} value={o}>{o}</option>)}
       </select>
@@ -154,7 +154,7 @@ function BulletinSheet({ bulletin }) {
             <tr>
               <th colSpan={2} style={{ ...cell, textAlign: "left", paddingLeft: 14, fontSize: 18, fontWeight: 800, letterSpacing: 4, textTransform: "uppercase", fontFamily: "var(--font-display)" }}>{s.subject.nom}</th>
               {periods.map((p) => (
-                <th key={p.code} style={{ ...cell, fontWeight: 600, width: `${48 / cols}%` }}>{p.label || p.code}</th>
+                <th key={p.code} style={{ ...cell, fontWeight: 800, fontSize: 14, width: `${48 / cols}%` }}>{p.label || p.code}</th>
               ))}
             </tr>
           </thead>
@@ -163,12 +163,12 @@ function BulletinSheet({ bulletin }) {
               <td style={left}>Savoir faire</td>
               <td style={cell} />
               {periods.map((p) => (
-                <td key={p.code} style={{ ...cell, fontWeight: 700, fontFamily: "var(--font-num)" }}>{pct(s.pct[p.code])}</td>
+                <td key={p.code} style={{ ...cell, fontWeight: 800, fontSize: 15, fontFamily: "var(--font-num)" }}>{pct(s.pct[p.code])}</td>
               ))}
             </tr>
             <tr>
               <td style={left} rowSpan={2}>Savoir être</td>
-              <td style={cell}>Comportement</td>
+              <td style={{ ...cell, fontWeight: 700 }}>Comportement</td>
               {periods.map((p) => (
                 <td key={p.code} style={{ ...cell, padding: "4px 2px" }}>
                   <AnnexSelect value={s.comportement?.[p.code]} onChange={(v) => saveAnnex(s.subject.id, p.code, "comportement", v)} />
@@ -176,7 +176,7 @@ function BulletinSheet({ bulletin }) {
               ))}
             </tr>
             <tr>
-              <td style={cell}>Matériel</td>
+              <td style={{ ...cell, fontWeight: 700 }}>Matériel</td>
               {periods.map((p) => (
                 <td key={p.code} style={{ ...cell, padding: "4px 2px" }}>
                   <AnnexSelect value={s.materiel?.[p.code]} onChange={(v) => saveAnnex(s.subject.id, p.code, "materiel", v)} />
@@ -186,7 +186,9 @@ function BulletinSheet({ bulletin }) {
           </tbody>
         </table>
       ))}
-      <div style={{ fontSize: 11, color: "#777", margin: "0 0 14px 2px" }}>Comportement / Matériel : TB · B · S · F · N/A (modifiable, repris de l'Excel quand disponible).</div>
+      <div style={{ fontSize: 11.5, color: "#555", margin: "0 0 16px 2px", lineHeight: 1.5 }}>
+        <b>E</b> Excellent · <b>TB</b> Très bien · <b>B</b> Bien · <b>S</b> Satisfaisant · <b>F</b> Faible · <b>I</b> Insuffisant · <b>N/A</b> non renseigné <span style={{ color: "#999" }}>(modifiable, repris de l'Excel quand disponible)</span>
+      </div>
 
       {/* Observations - Remarques */}
       <div style={{ textAlign: "center", fontSize: 18, fontWeight: 800, letterSpacing: 6, textTransform: "uppercase", fontFamily: "var(--font-display)", margin: "20px 0 12px" }}>
@@ -203,8 +205,8 @@ function BulletinSheet({ bulletin }) {
         <tbody>
           {periods.map((p) => (
             <tr key={p.code}>
-              <td style={{ ...cell, width: 90, fontStyle: "normal", textAlign: "center" }}>{p.label || p.code}</td>
-              <td style={{ ...cell, height: 64 }} />
+              <td style={{ ...cell, width: 90, fontStyle: "normal", textAlign: "center", fontWeight: 700, fontSize: 14 }}>{p.label || p.code}</td>
+              <td style={{ ...cell, height: 112 }} />
               <td style={{ ...cell, width: 150 }} />
             </tr>
           ))}
