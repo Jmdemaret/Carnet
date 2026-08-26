@@ -4,6 +4,8 @@ import { AIChip, Avatar, Btn, Card, Drawer, FormField, Icon, SegTabs, SubjectChi
 import { api } from "../api.js";
 import { useAuth } from "../auth.jsx";
 import { round1, subjColor, subjSoft } from "../data.js";
+import { AnswerKeyDrawer } from "./AnswerKeyDrawer.jsx";
+import { CorrectionDrawer } from "./CorrectionDrawer.jsx";
 
 const WRITE_ROLES = ["direction", "titulaire", "enseignant"];
 
@@ -23,6 +25,14 @@ export function ScreenEvaluations({ period, klassId, klassNiveau }) {
   // Drawer création/édition
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editingEval, setEditingEval] = useState(null); // null = création, objet = édition
+
+  // Drawer corrigé (Phase 2)
+  const [akOpen, setAkOpen] = useState(false);
+  const [akEval, setAkEval] = useState(null);
+
+  // Drawer correction des copies (Phase 2)
+  const [corrOpen, setCorrOpen] = useState(false);
+  const [corrEval, setCorrEval] = useState(null);
 
   // Charge matières + évaluations de la période.
   function loadEvals() {
@@ -68,6 +78,16 @@ export function ScreenEvaluations({ period, klassId, klassNiveau }) {
   function openEdit(ev) {
     setEditingEval(ev);
     setDrawerOpen(true);
+  }
+
+  function openAnswerKey(ev) {
+    setAkEval(ev);
+    setAkOpen(true);
+  }
+
+  function openCorrection(ev) {
+    setCorrEval(ev);
+    setCorrOpen(true);
   }
 
   async function handleDelete(ev) {
@@ -141,7 +161,7 @@ export function ScreenEvaluations({ period, klassId, klassNiveau }) {
 
         {/* Détail évaluation sélectionnée */}
         {sel && sub
-          ? <EvalDetail key={sel.id} sub={sub} ev={sel} canWrite={canWrite} onEdit={openEdit} onDelete={handleDelete} />
+          ? <EvalDetail key={sel.id} sub={sub} ev={sel} canWrite={canWrite} onEdit={openEdit} onDelete={handleDelete} onAnswerKey={openAnswerKey} onCorrection={openCorrection} />
           : <Card><p style={{ color: "var(--ink-soft)", margin: 0 }}>Sélectionnez une évaluation.</p></Card>}
       </div>
 
@@ -158,6 +178,12 @@ export function ScreenEvaluations({ period, klassId, klassNiveau }) {
           klassNiveau={klassNiveau}
         />
       )}
+
+      {/* Drawer corrigé (Phase 2) */}
+      {canWrite && <AnswerKeyDrawer open={akOpen} ev={akEval} onClose={() => setAkOpen(false)} />}
+
+      {/* Drawer correction des copies (Phase 2) */}
+      {canWrite && <CorrectionDrawer open={corrOpen} ev={corrEval} klassId={klassId} period={period} onClose={() => setCorrOpen(false)} onCommitted={loadEvals} />}
     </div>
   );
 }
@@ -383,7 +409,7 @@ function EvalDrawer({ open, onClose, onSaved, editingEval, subId, period, klassI
   );
 }
 
-function EvalDetail({ sub, ev, canWrite, onEdit, onDelete }) {
+function EvalDetail({ sub, ev, canWrite, onEdit, onDelete, onAnswerKey, onCorrection }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "var(--gap)" }}>
       <Card>
@@ -400,6 +426,16 @@ function EvalDetail({ sub, ev, canWrite, onEdit, onDelete }) {
             <Meta label="Pondération" value={`${ev.ponderation}%`} />
             {canWrite && (
               <div style={{ display: "flex", gap: 7, marginLeft: 8 }}>
+                <button title="Définir le corrigé (Phase 2)" onClick={() => onAnswerKey(ev)}
+                  style={{ border: "1px solid var(--ai-border)", background: "var(--ai-soft)", color: "var(--ai-ink)", borderRadius: 8,
+                    height: 34, padding: "0 11px", display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer", fontWeight: 600, fontSize: 13, fontFamily: "var(--font-ui)" }}>
+                  <Icon name="clipboard" size={15} stroke={2} />Corrigé
+                </button>
+                <button title="Corriger les copies (Phase 2)" onClick={() => onCorrection(ev)}
+                  style={{ border: "1px solid var(--ai-ink)", background: "var(--ai-ink)", color: "#fff", borderRadius: 8,
+                    height: 34, padding: "0 11px", display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer", fontWeight: 600, fontSize: 13, fontFamily: "var(--font-ui)" }}>
+                  <Icon name="scan" size={15} stroke={2} />Corriger
+                </button>
                 <button title="Modifier" onClick={() => onEdit(ev)}
                   style={{ border: "1px solid var(--border)", background: "var(--surface)", borderRadius: 8,
                     width: 34, height: 34, display: "grid", placeItems: "center", cursor: "pointer", color: "var(--ink-soft)" }}>
@@ -545,6 +581,23 @@ function StatusSelect({ value, onChange, disabled }) {
 }
 
 /* ---------- Grille d'encodage des cotes (lit/écrit l'API) ---------- */
+// Indice LECTURE SEULE relevé depuis l'appel de présence : cet élève était
+// absent le jour de l'évaluation. N'écrit JAMAIS le statut de la cote — c'est
+// au professeur de trancher (abs_nonjust vaut un 0 à poids plein).
+function IndiceAbsence({ indice }) {
+  if (!indice) return null;
+  const just = indice === "abs_just";
+  return (
+    <span title="Relevé depuis l'appel de présence — à confirmer"
+      style={{ fontSize: 10.5, fontWeight: 700, padding: "2px 7px", borderRadius: 999, whiteSpace: "nowrap",
+        color: just ? "oklch(0.46 0.08 240)" : "oklch(0.52 0.14 25)",
+        background: just ? "oklch(0.95 0.03 240)" : "oklch(0.96 0.04 25)",
+        border: "1px dashed currentColor" }}>
+      absent {just ? "justifié" : "non justifié"}
+    </span>
+  );
+}
+
 function GradeGrid({ ev, canWrite }) {
   const [grid, setGrid] = useState(null);          // {students, sections, moyenne, bareme}
   const [notes, setNotes] = useState({});          // studentId -> number|null  (flat)
@@ -566,7 +619,19 @@ function GradeGrid({ ev, canWrite }) {
       if (!alive) return;
       const hasSections = data.sections && data.sections.length > 0;
       const st = {};
-      data.students.forEach((s) => { st[s.studentId] = s.status || "note"; });
+      data.students.forEach((s) => {
+        st[s.studentId] = s.status || "note";
+        // Pré-remplissage depuis l'appel de présence — PROPOSÉ, pas écrit :
+        // rien ne part en base tant que le professeur n'enregistre pas.
+        // Deux garde-fous délibérés :
+        //  • seulement si l'élève a manqué TOUTE la journée (une évaluation ne
+        //    porte pas d'heure : absent en 1re heure ne dit rien de l'interro
+        //    de 4e heure) ;
+        //  • toujours « absence justifiée », jamais abs_nonjust qui vaut un 0 à
+        //    poids plein — un zéro posé par la machine ne se rattrape pas.
+        const vide = s.note == null && Object.values(s.sectionPoints || {}).every((p) => p == null);
+        if (s.absenceJournee && st[s.studentId] === "note" && vide) st[s.studentId] = "abs_just";
+      });
       if (hasSections) {
         const sp = {};
         data.students.forEach((s) => {
@@ -744,6 +809,7 @@ function GradeGrid({ ev, canWrite }) {
                       <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
                         <Avatar student={s} size={28} />
                         <span style={{ fontSize: 13, fontWeight: 600, color: isAbs ? "var(--ink-soft)" : "var(--ink)" }}>{s.prenom} {s.nom}</span>
+                        {!isAbs && <IndiceAbsence indice={s.absenceIndice} />}
                       </span>
                     </td>
                     <td style={{ padding: "8px 10px", textAlign: "center" }}>
@@ -794,6 +860,7 @@ function GradeGrid({ ev, canWrite }) {
                 <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
                   <Avatar student={s} size={30} />
                   <span style={{ fontSize: 13.5, fontWeight: 600, color: isAbs ? "var(--ink-soft)" : "var(--ink)" }}>{s.prenom} {s.nom}</span>
+                  {!isAbs && <IndiceAbsence indice={s.absenceIndice} />}
                 </span>
                 <StatusSelect value={st} onChange={(val) => setStatus(s.studentId, val)} disabled={!canWrite} />
                 <span style={{ display: "flex", alignItems: "center", gap: 6, justifyContent: "flex-end" }}>

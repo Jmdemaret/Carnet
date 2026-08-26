@@ -1,5 +1,7 @@
 import { prisma } from "../prisma.js";
 import { round1 } from "../services/grades.js";
+import { evalDateToISO } from "../services/journal.js";
+import { attendanceToGradeStatus } from "../services/presence.js";
 
 async function loadEval(id) {
   return prisma.evaluation.findUnique({
@@ -249,6 +251,39 @@ export async function evaluationRoutes(app) {
     });
     const byStudent = new Map(grades.map((g) => [g.studentId, g]));
 
+    // Indice LECTURE SEULE : cet élève était-il absent le jour de l'évaluation ?
+    // Sert à AFFICHER un repère au moment d'encoder, jamais à écrire un statut :
+    // abs_nonjust vaut un 0 à poids plein, ça ne peut pas être un effet de bord.
+    const period = await prisma.period.findUnique({ where: { id: ev.periodId } });
+    const dateEvalISO = period ? evalDateToISO(ev.date, period) : null;
+    const absences = new Map();
+    const journee = new Set();
+    if (dateEvalISO) {
+      const [att, nbCours] = await Promise.all([
+        prisma.attendance.findMany({
+          where: { statut: "absent", session: { klassId: ev.klassId, date: dateEvalISO } },
+          select: { studentId: true, justifie: true },
+        }),
+        prisma.session.count({ where: { klassId: ev.klassId, date: dateEvalISO } }),
+      ]);
+      // Agrégation par élève : un justificatif couvre la journée, donc une seule
+      // heure non couverte suffit à garder l'absence « non justifiée ».
+      const parEleve = new Map();
+      for (const a of att) {
+        const cur = parEleve.get(a.studentId) ?? { n: 0, tous: true };
+        cur.n++;
+        cur.tous = cur.tous && a.justifie;
+        parEleve.set(a.studentId, cur);
+      }
+      for (const [studentId, v] of parEleve) {
+        absences.set(studentId, attendanceToGradeStatus({ statut: "absent", justifie: v.tous }));
+        // Une évaluation ne porte PAS d'heure. « Absent en 1re heure » ne dit
+        // rien de l'interro de 4e heure : seule une absence sur la journée
+        // entière autorise un pré-remplissage du statut.
+        if (nbCours > 0 && v.n >= nbCours) journee.add(studentId);
+      }
+    }
+
     const rows = students.map((s) => {
       const g = byStudent.get(s.id);
       const sectionPoints = {};
@@ -264,6 +299,8 @@ export async function evaluationRoutes(app) {
         note: g ? g.note : null,
         status: g ? g.status : "note",
         sectionPoints,
+        absenceIndice: absences.get(s.id) ?? null, // "abs_just" | "abs_nonjust" | null
+        absenceJournee: journee.has(s.id),         // absent à TOUTES les heures du jour
       };
     });
 

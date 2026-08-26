@@ -2,6 +2,7 @@ import PDFDocument from "pdfkit";
 import { prisma } from "../prisma.js";
 import { studentSubjectResults, studentTrend } from "./classes.js";
 import { periodPercent } from "../services/grades.js";
+import { groupByStudentDay } from "../services/absences.js";
 
 async function loadStudent(studentId) {
   return prisma.student.findUnique({
@@ -237,6 +238,17 @@ export async function studentRoutes(app) {
       orderBy: { id: "asc" },
     });
 
+    // Absences regroupées par JOURNÉE : afficher sept lignes pour une seule
+    // journée manquée donnerait une image fausse de l'assiduité.
+    const attendance = await prisma.attendance.findMany({
+      where: { studentId, statut: { in: ["absent", "retard"] } },
+      select: {
+        id: true, studentId: true, statut: true, justifie: true,
+        session: { select: { date: true, startTime: true, presenceAt: true } },
+      },
+    });
+    const absences = groupByStudentDay(attendance);
+
     return {
       id: student.id,
       prenom: student.prenom,
@@ -254,6 +266,9 @@ export async function studentRoutes(app) {
         evals: evalsBySubject[r.subject.id] || [],
       })),
       comportement: behavior.map((b) => ({ id: b.id, date: b.date, type: b.type, motif: b.motif, subjectId: b.subjectId, matiere: b.subject ? b.subject.nom : "—", note: b.note })),
+      contactTel: student.contactTel ?? null,
+      contactEmail: student.contactEmail ?? null,
+      absences,
     };
   });
 

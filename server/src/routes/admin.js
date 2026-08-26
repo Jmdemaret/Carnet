@@ -190,6 +190,8 @@ export async function adminRoutes(app) {
       prisma.evaluationTheme.deleteMany({ where: { evaluationId: { in: eids } } }),
       prisma.evaluationCompetency.deleteMany({ where: { evaluationId: { in: eids } } }),
       prisma.evaluation.deleteMany({ where: { klassId: id } }),
+      // AVANT les séances et les élèves : Attendance référence les deux.
+      prisma.attendance.deleteMany({ where: { OR: [{ session: { klassId: id } }, { studentId: { in: sids } }] } }),
       prisma.session.deleteMany({ where: { klassId: id } }),
       prisma.scheduleSlot.deleteMany({ where: { klassId: id } }),
       prisma.behaviorEntry.deleteMany({ where: { studentId: { in: sids } } }),
@@ -287,6 +289,48 @@ export async function adminRoutes(app) {
   }
 
   function safeParse(s) { try { return JSON.parse(s); } catch { return {}; } }
+
+  // ──────────────────────────────────────────────
+  // REMISE À ZÉRO — repartir sur des données réelles
+  // ──────────────────────────────────────────────
+  // EFFACE les données de l'année scolaire : classes, élèves, horaire, séances,
+  // présences, évaluations, cotes, corrigés, comportement, messages, annexes.
+  // CONSERVE la configuration : comptes et rôles (sinon on se verrouille
+  // dehors), périodes, matières, référentiel de compétences, motifs, styles,
+  // aménagements, réglages IA, et l'historique des sauvegardes.
+  //
+  // Une sauvegarde automatique est créée AVANT toute suppression : l'opération
+  // reste réversible via /api/admin/snapshots/:id/restore.
+  app.post("/api/admin/reset", { preHandler: app.requireAdmin }, async (request, reply) => {
+    if (request.body?.confirm !== "EFFACER") {
+      return reply.code(400).send({ error: 'Confirmation requise : envoyez confirm: "EFFACER"' });
+    }
+    const horodatage = new Date().toISOString().slice(0, 16).replace("T", " ");
+    const snapshot = await createSnapshot(`Avant effacement — ${horodatage}`, "auto");
+
+    // Enfants avant parents.
+    await prisma.$transaction([
+      prisma.gradeSection.deleteMany(),
+      prisma.grade.deleteMany(),
+      prisma.evaluationSection.deleteMany(),
+      prisma.evaluationQuestion.deleteMany(),
+      prisma.evaluationTheme.deleteMany(),
+      prisma.evaluationCompetency.deleteMany(),
+      prisma.evaluation.deleteMany(),
+      prisma.attendance.deleteMany(),
+      prisma.session.deleteMany(),
+      prisma.scheduleSlot.deleteMany(),
+      prisma.behaviorEntry.deleteMany(),
+      prisma.bulletinAnnex.deleteMany(),
+      prisma.studentTrouble.deleteMany(),
+      prisma.parentMessage.deleteMany(),
+      prisma.student.deleteMany(),
+      prisma.classSubject.deleteMany(),
+      prisma.klass.deleteMany(),
+    ]);
+
+    return { reset: true, snapshotId: snapshot.id, snapshotLabel: snapshot.label };
+  });
 
   // ──────────────────────────────────────────────
   // COMPETENCIES
@@ -756,6 +800,16 @@ export async function adminRoutes(app) {
       data.nom = body.nom.trim();
     }
     if (body.style !== undefined) data.style = body.style;
+    // Contact du responsable : sert au suivi des absences non justifiées.
+    for (const champ of ["contactTel", "contactEmail"]) {
+      if (body[champ] !== undefined) {
+        if (body[champ] !== null && typeof body[champ] !== "string") {
+          return reply.code(400).send({ error: `${champ} doit être du texte` });
+        }
+        const v = body[champ] == null ? "" : body[champ].trim();
+        data[champ] = v === "" ? null : v;
+      }
+    }
 
     const existing = await prisma.student.findUnique({ where: { id } });
     if (!existing) return reply.code(404).send({ error: "Élève introuvable" });

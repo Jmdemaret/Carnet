@@ -1,0 +1,32 @@
+# Netlify — frontend de la démonstration.
+#
+# Netlify sert des fichiers statiques : il n'exécute PAS le serveur Fastify.
+# Le backend (Node + Prisma + SQLite) doit tourner ailleurs — voir
+# docs/DEPLOIEMENT-DEMO.md. Netlify se contente de relayer les appels /api/*
+# vers ce backend, ce qui évite au passage toute configuration CORS puisque le
+# navigateur ne voit qu'une seule origine.
+#
+# Dans l'interface Netlify, réglez « Base directory » sur : Bulletin
+
+[build]
+  command = "npm ci && npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "20"
+
+# ── À FAIRE : remplacez l'URL par celle de votre backend, puis redéployez ────
+# Tant que cette URL est fausse, l'application affichera l'écran de connexion
+# sans pouvoir authentifier : c'est le symptôme attendu.
+[[redirects]]
+  from = "/api/*"
+  to = "https://REMPLACER-PAR-VOTRE-BACKEND.onrender.com/api/:splat"
+  status = 200
+  force = true
+
+# Application monopage : toute autre route retombe sur index.html, sinon un
+# rafraîchissement sur /eleves renverrait un 404 Netlify.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

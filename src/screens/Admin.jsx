@@ -305,6 +305,7 @@ function AdminParams() {
       </Card>
 
       <SnapshotsCard canWrite={canWrite} />
+      <ResetCard canWrite={canWrite} />
 
       <Drawer open={!!edit} onClose={() => setEdit(null)} title={edit ? `Période ${edit.code}` : ""}
         sub="Dates et libellé de la période (utilisés pour les bulletins et l'agenda)."
@@ -343,6 +344,68 @@ const countsLine = (c) => {
 
 // Sauvegardes complètes : enregistrer un instantané, restaurer (retour arrière),
 // télécharger un fichier de backup, ré-importer un fichier.
+// Repartir d'une base vierge (passage de la démonstration aux données réelles,
+// ou nouvelle année scolaire). Opération destructive : confirmation tapée
+// obligatoire, et une sauvegarde automatique est créée AVANT tout effacement,
+// ce qui rend l'opération réversible depuis la carte « Sauvegardes ».
+function ResetCard({ canWrite }) {
+  const [ouvert, setOuvert] = useState(false);
+  const [texte, setTexte] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const [error, setError] = useState(null);
+
+  async function effacer() {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await api("/admin/reset", { method: "POST", body: JSON.stringify({ confirm: "EFFACER" }) });
+      setMsg(`Données effacées. Sauvegarde de secours créée : « ${res.snapshotLabel} ».`);
+      setOuvert(false);
+      setTexte("");
+    } catch (e) {
+      setError(e.message || "Effacement impossible.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card style={{ borderColor: "oklch(0.85 0.08 25)" }}>
+      <h3 style={{ font: "700 16px/1 var(--font-display)", margin: "0 0 4px", color: "oklch(0.48 0.16 25)" }}>
+        Repartir de zéro
+      </h3>
+      <p style={{ fontSize: 12.5, color: "var(--ink-soft)", margin: "0 0 12px", lineHeight: 1.55 }}>
+        Efface <b>classes, élèves, horaire, séances, présences, évaluations, cotes, corrigés,
+        comportement et messages</b>. Conserve les <b>comptes</b>, les rôles, les périodes, les
+        matières, le référentiel de compétences et vos réglages — vous restez connecté et
+        l'application reste configurée. Une <b>sauvegarde automatique</b> est créée avant
+        l'effacement : l'opération s'annule depuis la carte ci-dessus.
+      </p>
+
+      {msg && <div style={{ fontSize: 13, color: "oklch(0.42 0.12 150)", marginBottom: 10 }}>{msg}</div>}
+      {error && <div style={{ fontSize: 13, color: "oklch(0.52 0.16 25)", marginBottom: 10 }}>{error}</div>}
+
+      {!canWrite ? (
+        <div style={{ fontSize: 12, color: "var(--ink-soft)", fontStyle: "italic" }}>Réservé aux administrateurs</div>
+      ) : !ouvert ? (
+        <Btn kind="danger" icon="trash" onClick={() => { setOuvert(true); setMsg(null); }}>
+          Effacer les données
+        </Btn>
+      ) : (
+        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <TextInput value={texte} onChange={(e) => setTexte(e.target.value)} placeholder="Tapez EFFACER pour confirmer"
+            style={{ width: 260 }} />
+          <Btn kind="danger" icon="trash" onClick={effacer} disabled={busy || texte !== "EFFACER"}>
+            {busy ? "Effacement…" : "Confirmer l'effacement"}
+          </Btn>
+          <Btn kind="ghost" onClick={() => { setOuvert(false); setTexte(""); }}>Annuler</Btn>
+        </div>
+      )}
+    </Card>
+  );
+}
+
 function SnapshotsCard({ canWrite }) {
   const [snaps, setSnaps] = useState([]);
   const [loading, setLoading] = useState(true);

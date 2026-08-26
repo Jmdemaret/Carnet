@@ -92,6 +92,12 @@ export async function journalRoutes(app) {
     if (!Number.isInteger(id)) return reply.code(400).send({ error: "ID invalide" });
     const existing = await prisma.session.findUnique({ where: { id } });
     if (!existing) return reply.code(404).send({ error: "Séance introuvable" });
+    // Le bouton « Effacer » du journal est à un tap et la suppression cascade
+    // sur les présences : on refuse plutôt que de perdre un appel en silence.
+    const presences = await prisma.attendance.count({ where: { sessionId: id } });
+    if (presences) {
+      return reply.code(409).send({ error: "Présence déjà encodée pour cette séance — effacez d'abord l'appel." });
+    }
     await prisma.session.delete({ where: { id } });
     return { deleted: true };
   });

@@ -7,6 +7,8 @@ import { ScreenEleves } from "./screens/Eleves.jsx";
 import { ScreenEleve } from "./screens/Eleve.jsx";
 import { ScreenEvaluations } from "./screens/Evaluations.jsx";
 import { ScreenInjection } from "./screens/Injection.jsx";
+import { PresenceBar } from "./screens/Presence.jsx";
+import { ScreenAbsences } from "./screens/Absences.jsx";
 import { ScreenAnalyse } from "./screens/Analyse.jsx";
 import { ScreenProgramme } from "./screens/Programme.jsx";
 import { ScreenJournal } from "./screens/Journal.jsx";
@@ -86,6 +88,7 @@ export default function App() {
     evals: { t: "Évaluations", c: `Classe ${cn}` },
     journal: { t: "Journal de classe", c: "Horaire & séances" },
     injection: { t: "Injection des évaluations", c: "Import IA" },
+    absences: { t: "Absences", c: `Classe ${cn}` },
     analyse: { t: "Analyse", c: `Classe ${cn}` },
     programme: { t: "Programme & couverture", c: `Classe ${cn}` },
     parents: { t: "Communication parents", c: `Classe ${cn}` },
@@ -108,7 +111,8 @@ export default function App() {
         <div className="no-print">
           <TopBar period={period} onPeriod={setPeriod} onToggleNav={() => setCollapsed((c) => !c)}
             title={head.t} crumb={head.c}
-            classes={classes} klassId={klass?.id} onKlass={(id) => setKlass(classes.find((c) => c.id === id) || null)} periods={periods} />
+            classes={classes} klassId={klass?.id} onKlass={(id) => setKlass(classes.find((c) => c.id === id) || null)} periods={periods}
+            right={<PresenceBar klass={klass} />} />
         </div>
         <main className="main-scroll" style={{ flex: 1, overflowY: "auto", padding: "var(--gap)" }}>
           {route === "dashboard" && <ScreenDashboard period={period} klassId={klass?.id} klass={klass} onOpenEleve={openEleve} />}
@@ -116,7 +120,8 @@ export default function App() {
           {route === "eleve" && <ScreenEleve studentId={eleve?.id} period={period} />}
           {route === "evals" && <ScreenEvaluations period={period} klassId={klass?.id} klassNiveau={klass?.niveau} />}
           {route === "journal" && <ScreenJournal klassId={klass?.id} period={period} />}
-          {route === "injection" && <ScreenInjection />}
+          {route === "injection" && <ScreenInjection klass={klass} period={period} />}
+          {route === "absences" && <ScreenAbsences klass={klass} />}
           {route === "analyse" && <ScreenAnalyse period={period} klassId={klass?.id} onOpenEleve={openEleve} />}
           {route === "programme" && <ScreenProgramme klassId={klass?.id} />}
           {route === "parents" && <ScreenParents />}

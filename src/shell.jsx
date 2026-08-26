@@ -7,6 +7,7 @@ const NAV = [
   { id: "eleves",    label: "Élèves",          icon: "students" },
   { id: "evals",     label: "Évaluations",     icon: "clipboard" },
   { id: "journal",   label: "Journal",         icon: "clock" },
+  { id: "absences",  label: "Absences",        icon: "alert" },
   { id: "injection", label: "Injection",       icon: "scan" },
   { id: "bulletins", label: "Bulletins",       icon: "doc" },
 ];
@@ -68,8 +69,9 @@ export function Sidebar({ route, onNav, collapsed, user, onLogout }) {
 
 export function TopBar({ period, onPeriod, onToggleNav, right, title, crumb, classes, klassId, onKlass, periods }) {
   return (
-    <header style={{ height: 64, flex: "none", borderBottom: "1px solid var(--border)", background: "var(--surface)",
-      display: "flex", alignItems: "center", gap: 16, padding: "0 22px", position: "sticky", top: 0, zIndex: 20 }}>
+    <header style={{ minHeight: 64, flex: "none", borderBottom: "1px solid var(--border)", background: "var(--surface)",
+      display: "flex", alignItems: "center", flexWrap: "wrap", gap: 16, padding: "8px 22px", boxSizing: "border-box",
+      position: "sticky", top: 0, zIndex: 20 }}>
       <button onClick={onToggleNav} className="btn" style={{ border: "1px solid var(--border)", background: "var(--surface)",
         borderRadius: 9, width: 36, height: 36, display: "grid", placeItems: "center", cursor: "pointer", color: "var(--ink-soft)", flex: "none" }}>
         <Icon name="filter" size={17} />

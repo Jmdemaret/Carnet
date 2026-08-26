@@ -1,0 +1,12 @@
+# Redirections Netlify — recopié tel quel dans dist/ par Vite.
+# Ce fichier sert au dépôt par GLISSER-DÉPOSER (netlify.toml, lui, n'est lu
+# que lors d'un déploiement connecté à un dépôt Git).
+
+# 1) Appels API relayés vers le backend Node (Netlify n'exécute pas de serveur).
+#    ⚠️ REMPLACEZ l'URL ci-dessous par celle de votre backend, puis reconstruisez.
+#    Tant qu'elle est fausse, la connexion échouera : c'est le symptôme attendu.
+/api/*  https://REMPLACER-PAR-VOTRE-BACKEND.onrender.com/api/:splat  200
+
+# 2) Application monopage : toute autre route retombe sur index.html, sinon un
+#    rafraîchissement sur /eleves renverrait un 404 Netlify.
+/*  /index.html  200

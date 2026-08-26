@@ -24,9 +24,11 @@ export const TABLES = [
   "student",
   "competency",
   "session",
+  "attendance", // après "student" ET "session" : dépend des deux
   "studentTrouble",
   "evaluation",
   "evaluationSection",
+  "evaluationQuestion", // corrigés Phase 2 — dépend d'evaluation
   "evaluationTheme",
   "evaluationCompetency",
   "grade",

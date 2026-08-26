@@ -86,10 +86,31 @@ model Session {
   contenu        String?       // « ce qui a été vu »
   devoirs        String?
   devoirEcheance String?       // ISO "YYYY-MM-DD"
+  presenceAt     DateTime?     // appel effectué (horodaté SERVEUR ; null = pas fait)
+  effectif       Int?          // nb d'élèves au moment de l'appel (fige l'histoire)
+  startTime      String?       // "09:00" — toujours rempli, y compris depuis le créneau
   klass          Klass         @relation(fields: [klassId], references: [id])
   slot           ScheduleSlot? @relation(fields: [slotId], references: [id])
+  attendances    Attendance[]
 
   @@unique([slotId, date])
+}
+
+// Présence à une séance. Pour un cours de l'horaire on ne stocke QUE les
+// exceptions (absent/retard) : présent = aucune ligne, `Session.effectif` fige
+// le nombre d'élèves. Vocabulaire volontairement distinct de Grade.status —
+// voir attendanceToGradeStatus() : le pont reste en LECTURE SEULE.
+model Attendance {
+  id        Int     @id @default(autoincrement())
+  sessionId Int
+  studentId Int
+  statut    String  // "present" | "absent" | "retard"
+  justifie  Boolean @default(false) // qualifié APRÈS COUP, jamais à l'appel
+  authorId  Int?    // qui a encodé (audit)
+  session   Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  student   Student @relation(fields: [studentId], references: [id])
+
+  @@unique([sessionId, studentId])
 }
 
 model ClassSubject {
@@ -117,6 +138,11 @@ model Student {
   grades   Grade[]
   behavior BehaviorEntry[]
   messages ParentMessage[]
+  attendances Attendance[]
+  // Contact du responsable — sert au suivi des absences non justifiées :
+  // sans lui, une alerte dit QUI relancer sans dire COMMENT.
+  contactTel   String?
+  contactEmail String?
 }
 
 model Trouble {
@@ -158,6 +184,7 @@ model Evaluation {
   grades       Grade[]
   competencies EvaluationCompetency[]
   sections     EvaluationSection[]
+  questions    EvaluationQuestion[]
 }
 
 model EvaluationSection {
@@ -179,6 +206,21 @@ model GradeSection {
   section   EvaluationSection @relation(fields: [sectionId], references: [id])
 
   @@unique([gradeId, sectionId])
+}
+
+model EvaluationQuestion {
+  id           Int        @id @default(autoincrement())
+  evaluationId Int
+  sectionId    Int?       // lien optionnel vers une section (référence douce)
+  ordre        Int        @default(0)
+  type         String     // "closed" | "open"
+  prompt       String     @default("")
+  points       Float
+  accepted     String     @default("[]")  // JSON : variantes acceptées (closed)
+  tolerance    Float      @default(0.85)
+  modelAnswer  String?                     // réponse de référence (open)
+  keywords     String     @default("[]")  // JSON : mots-clés attendus (open)
+  evaluation   Evaluation @relation(fields: [evaluationId], references: [id])
 }
 
 model EvaluationTheme {
@@ -215,6 +257,7 @@ model BehaviorEntry {
   motif     String
   subjectId Int?
   note      String
+  sessionId Int?     // séance d'origine si saisi pendant l'appel (référence douce)
   student   Student  @relation(fields: [studentId], references: [id])
   subject   Subject? @relation(fields: [subjectId], references: [id])
 }

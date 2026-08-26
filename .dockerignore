@@ -1,0 +1,15 @@
+node_modules
+server/node_modules
+dist
+server/prisma/*.db
+server/prisma/*.db-journal
+server/prisma/*.db.backup-*
+server/test
+server/vitest.config.js
+server/.env
+docs
+*.bat
+launch.ps1
+netlify.toml
+demo-netlify.zip
+.git

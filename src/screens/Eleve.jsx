@@ -22,6 +22,7 @@ export function ScreenEleve({ studentId, period }) {
   const tabs = [
     { v: "resultats", label: "Résultats" },
     { v: "comportement", label: "Comportement" },
+    { v: "absences", label: "Absences" },
     { v: "amenagements", label: "Aménagements" },
     { v: "remarques", label: "Remarques" },
   ];
@@ -60,6 +61,7 @@ export function ScreenEleve({ studentId, period }) {
 
       {tab === "resultats" && <ResultatsTab results={student.results} />}
       {tab === "comportement" && <ComportementTab studentId={student.id} comportement={student.comportement} onChange={load} />}
+      {tab === "absences" && <AbsencesTab student={student} onChange={load} />}
       {tab === "amenagements" && <AmenagementsTab studentId={student.id} student={student} onChange={load} />}
       {tab === "remarques" && <RemarquesTab student={student} results={student.results} period={period} />}
     </div>
@@ -126,6 +128,94 @@ const TONE = {
   neg: { c: "oklch(0.55 0.16 25)", bg: "oklch(0.95 0.05 25)", t: "À corriger" },
   neutre: { c: "oklch(0.5 0.04 255)", bg: "var(--surface-2)", t: "Info" },
 };
+
+// Absences de l'élève, regroupées par JOURNÉE : un justificatif couvre la
+// journée, pas chaque heure de cours. Afficher sept lignes pour une seule
+// journée manquée donnerait une image fausse de l'assiduité.
+function AbsencesTab({ student, onChange }) {
+  const [busy, setBusy] = useState(null);
+  const [error, setError] = useState(null);
+  const jours = (student.absences || []).filter((j) => j.absences > 0 || j.retards > 0);
+  const jjmm = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+
+  async function basculer(j) {
+    setBusy(j.date);
+    setError(null);
+    try {
+      await api("/absences/justifie", {
+        method: "PUT",
+        body: JSON.stringify({ studentId: student.id, date: j.date, justifie: !j.justifie }),
+      });
+      onChange();
+    } catch (e) { setError(e.message); }
+    finally { setBusy(null); }
+  }
+
+  const nonJustifiees = jours.filter((j) => j.absences > 0 && !j.justifie).length;
+
+  return (
+    <Card>
+      <div style={{ display: "flex", alignItems: "baseline", gap: 12, flexWrap: "wrap", marginBottom: 14 }}>
+        <h3 style={{ font: "700 15px/1 var(--font-display)", margin: 0, color: "var(--ink)" }}>Absences</h3>
+        <span style={{ fontSize: 12.5, color: "var(--ink-soft)" }}>
+          {jours.filter((j) => j.absences > 0).length} journée(s)
+          {nonJustifiees > 0 && ` · ${nonJustifiees} non justifiée(s)`}
+        </span>
+        <span style={{ flex: 1 }} />
+        <span style={{ fontSize: 12.5, color: "var(--ink-soft)" }}>
+          {student.contactTel || student.contactEmail
+            ? `Contact : ${student.contactTel || student.contactEmail}`
+            : "Aucun contact renseigné"}
+        </span>
+      </div>
+
+      {error && <p style={{ color: "oklch(0.52 0.16 25)", fontSize: 13, margin: "0 0 12px" }}>{error}</p>}
+
+      {jours.length === 0 ? (
+        <p style={{ color: "var(--ink-soft)", fontSize: 14, margin: 0 }}>Aucune absence enregistrée.</p>
+      ) : (
+        <div style={{ position: "relative", paddingLeft: 22 }}>
+          <div style={{ position: "absolute", left: 6, top: 6, bottom: 6, width: 2, background: "var(--border)" }} />
+          {jours.map((j, i) => {
+            const teinte = j.absences === 0 ? "70" : j.justifie ? "150" : "25";
+            return (
+              <div key={j.date} style={{ position: "relative", paddingBottom: i === jours.length - 1 ? 0 : 18 }}>
+                <span style={{ position: "absolute", left: -22, top: 3, width: 14, height: 14, borderRadius: "50%",
+                  background: `oklch(0.58 0.14 ${teinte})`, border: "3px solid var(--surface)", boxShadow: "0 0 0 1px var(--border)" }} />
+                <div style={{ display: "flex", alignItems: "center", gap: 9, flexWrap: "wrap" }}>
+                  <span style={{ fontSize: 12.5, fontWeight: 700, color: "var(--ink-soft)", fontFamily: "var(--font-num)" }}>{jjmm(j.date)}</span>
+                  <span style={{ fontWeight: 600, fontSize: 14, color: "var(--ink)" }}>
+                    {j.absences > 0 ? `${j.absences} heure(s) d'absence` : `${j.retards} retard(s)`}
+                  </span>
+                  {j.heures.map((h) => (
+                    <span key={h.attendanceId} title={h.statut}
+                      style={{ fontSize: 11, fontWeight: 700, padding: "2px 7px", borderRadius: 6, fontFamily: "var(--font-num)",
+                        color: h.statut === "absent" ? "oklch(0.48 0.16 25)" : "oklch(0.48 0.13 70)",
+                        background: h.statut === "absent" ? "oklch(0.96 0.05 25)" : "oklch(0.96 0.06 70)" }}>
+                      {h.startTime || "?"}
+                    </span>
+                  ))}
+                  <span style={{ flex: 1 }} />
+                  {j.absences > 0 && (
+                    <button onClick={() => basculer(j)} disabled={busy === j.date}
+                      title={j.justifie ? "Retirer la justification de la journée" : "Justifier toute la journée"}
+                      style={{ minHeight: 30, padding: "4px 10px", borderRadius: 8, cursor: "pointer", fontFamily: "var(--font-ui)",
+                        fontSize: 11.5, fontWeight: 700,
+                        border: `1px solid ${j.justifie ? "oklch(0.85 0.08 150)" : "oklch(0.85 0.09 25)"}`,
+                        background: j.justifie ? "oklch(0.96 0.05 150)" : "oklch(0.96 0.05 25)",
+                        color: j.justifie ? "oklch(0.42 0.12 150)" : "oklch(0.48 0.16 25)" }}>
+                      {j.justifie ? "Justifiée" : "À justifier"}
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </Card>
+  );
+}
 
 function ComportementTab({ studentId, comportement, onChange }) {
   const entries = comportement || [];

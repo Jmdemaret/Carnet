@@ -1,0 +1,22 @@
+# Blueprint Render — Render lit ce fichier et configure le service tout seul.
+#
+# Sur render.com : New → Blueprint → choisir ce dépôt → Apply.
+# Rien d'autre à régler : ni port, ni commande de démarrage, ni secret.
+services:
+  - type: web
+    name: carnet-demo
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    # Render redémarre le service si cette route cesse de répondre.
+    healthCheckPath: /api/health
+    envVars:
+      # Généré par Render et STABLE entre les redémarrages : les sessions
+      # ouvertes survivent aux mises en veille de l'offre gratuite.
+      - key: JWT_SECRET
+        generateValue: true
+      # Optionnel — pour la génération IA des remarques de bulletin.
+      # Décommentez et renseignez la clé dans le tableau de bord Render.
+      # - key: ANTHROPIC_API_KEY
+      #   sync: false
