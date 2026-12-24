@@ -1,0 +1,40 @@
+# Ce que Home Assistant ne sait pas : à écrire une fois par la personne qui a installé la maison.
+# Tout est facultatif. Copiez ce fichier sous le nom livret.toml et adaptez-le.
+
+# Entités ou automatisations à laisser hors du livret (jokers * acceptés).
+ignorer = ["switch.*_voyant", "automation.test_*"]
+
+[maison]
+nom = "Maison des Tilleuls"
+redige_par = "Jean"
+
+[[pannes]]
+titre = "Une lumière ne répond plus à l'application"
+quoi_faire = "Utilisez l'interrupteur au mur : il coupe et rétablit le courant de la lampe, même quand la domotique est à l'arrêt."
+
+[[pannes]]
+titre = "Plus rien d'automatique ne se passe"
+quoi_faire = "Le boîtier domotique est dans le placard de l'entrée (petit boîtier noir, voyant bleu). Débranchez-le dix secondes, rebranchez-le et attendez cinq minutes."
+
+[[pannes]]
+titre = "Internet est coupé"
+quoi_faire = "La maison continue de fonctionner sur place. Seules les notifications sur téléphone et la commande à distance sont suspendues."
+
+[[contacts]]
+role = "Domotique"
+quand = "Automatismes, application, boîtier"
+nom = "Marc, le voisin du 14"
+telephone = "0470 00 00 00"
+
+[[contacts]]
+role = "Électricien"
+quand = "Disjoncteur, prises, tableau"
+nom = "Électricité Lambert"
+telephone = "081 00 00 00"
+
+# Une phrase par appareil ou par automatisation, repérés par leur identifiant Home Assistant.
+[notes]
+"light.salon_plafonnier" = "Interrupteur double à gauche de la porte, bouton du haut."
+"cover.salon_volet" = "Bouton à droite de la baie vitrée."
+"climate.salon" = "Molette sur le thermostat mural ; revient au programme le lendemain."
+"automation.chauffage_fenetre_ouverte" = "C'est normal si le radiateur refroidit quand on aère."

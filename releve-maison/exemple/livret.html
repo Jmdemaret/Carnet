@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Livret — Maison des Tilleuls</title>
+<style>
+@page { size: A4; margin: 18mm 16mm; }
+* { box-sizing: border-box; }
+body { font: 12.5pt/1.5 Georgia, "Times New Roman", serif; color: #1d1b18; background: #f4f1ea;
+       margin: 0; text-wrap: pretty; }
+main { max-width: 190mm; margin: 0 auto; padding: 10mm 8mm; background: #fff; }
+h1, h2, h3, h4, .surtitre, .rubrique, th, footer, .off {
+  font-family: "Helvetica Neue", Arial, sans-serif; }
+h1 { font-size: 34pt; line-height: 1.1; margin: 0 0 8mm; }
+h2 { font-size: 19pt; margin: 0 0 4mm; padding-bottom: 2mm; border-bottom: 2px solid #1d1b18; }
+h3 { font-size: 14.5pt; margin: 7mm 0 1mm; }
+h4 { font-size: 11.5pt; margin: 0 0 1mm; }
+p { margin: 0 0 1.5mm; }
+ol { margin: 0 0 1.5mm; padding-left: 6mm; }
+section { margin-bottom: 12mm; }
+.couverture { min-height: 120mm; display: flex; flex-direction: column; justify-content: center; }
+.surtitre, .rubrique { text-transform: uppercase; letter-spacing: .08em; font-size: 8.5pt; color: #7a5a1e; }
+.rubrique { margin: 4mm 0 1.5mm; font-weight: bold; }
+.petit { font-size: 9.5pt; color: #6b655c; }
+.vide { font-style: italic; color: #8a3b1c; border: 1px dashed #c9a08f; padding: 2.5mm 3mm; }
+.note { font-style: italic; }
+.off { font-size: 8pt; font-weight: normal; border: 1px solid #999; border-radius: 3px;
+       padding: 0 1.5mm; color: #666; vertical-align: middle; }
+.auto, .panne { border-left: 3px solid #d9b25f; padding: 1mm 0 1mm 4mm; margin: 0 0 4mm;
+                break-inside: avoid; }
+.panne { border-left-color: #8a3b1c; }
+table { width: 100%; border-collapse: collapse; margin-bottom: 2mm; }
+td, th { text-align: left; vertical-align: top; padding: 1.2mm 3mm 1.2mm 0; border-bottom: 1px solid #e4dfd3; }
+th { font-size: 8.5pt; text-transform: uppercase; letter-spacing: .06em; color: #6b655c; }
+.piece td:first-child { width: 40%; } .piece td:nth-child(2) { width: 22%; }
+.tel { white-space: nowrap; font-weight: bold; }
+.piece { break-inside: avoid-page; }
+footer { font-size: 8.5pt; color: #6b655c; border-top: 1px solid #e4dfd3; padding-top: 3mm; }
+@media print {
+  body { background: #fff; font-size: 11pt; }
+  main { max-width: none; padding: 0; }
+  section { break-before: page; margin: 0; }
+  .couverture { break-before: auto; min-height: 240mm; }
+  h2, h3, h4, .rubrique { break-after: avoid; }
+}
+</style></head><body><main>
+<section class=couverture>
+<p class=surtitre>Le livret de la maison</p>
+<h1>Maison des Tilleuls</h1>
+<p>Ce que fait la maison toute seule, comment la commander à la main,<br>
+quoi faire si quelque chose ne marche plus, et qui appeler.</p>
+<p class=petit>Relevé du 24 décembre 2026
+· rédigé par Jean</p>
+</section>
+<section><h2>Si quelque chose ne marche plus</h2>
+<div class=panne><h4>Une lumière ne répond plus à l&#x27;application</h4><p>Utilisez l&#x27;interrupteur au mur : il coupe et rétablit le courant de la lampe, même quand la domotique est à l&#x27;arrêt.</p></div>
+<div class=panne><h4>Plus rien d&#x27;automatique ne se passe</h4><p>Le boîtier domotique est dans le placard de l&#x27;entrée (petit boîtier noir, voyant bleu). Débranchez-le dix secondes, rebranchez-le et attendez cinq minutes.</p></div>
+<div class=panne><h4>Internet est coupé</h4><p>La maison continue de fonctionner sur place. Seules les notifications sur téléphone et la commande à distance sont suspendues.</p></div>
+<h2>Qui appeler</h2>
+<table><tr><th>Pour</th><th>Qui</th><th>Téléphone</th></tr>
+<tr><td>Domotique<br><span class=petit>Automatismes, application, boîtier</span></td><td>Marc, le voisin du 14</td><td class=tel>0470 00 00 00</td></tr>
+<tr><td>Électricien<br><span class=petit>Disjoncteur, prises, tableau</span></td><td>Électricité Lambert</td><td class=tel>081 00 00 00</td></tr>
+</table>
+</section>
+<section><h2>Rez-de-chaussée</h2><div class=piece><h3>Cuisine</h3><p class=rubrique>Ce que vous pouvez commander</p><table><tr><td>Lumière de la cuisine</td><td class=petit>Lumière</td><td></td></tr><tr><td>Prise de la cafetière</td><td class=petit>Prise ou interrupteur</td><td></td></tr></table><p class=rubrique>Ce qui se fait tout seul ici</p><div class=auto><h4>Alerte fuite d&#x27;eau</h4><p><b>Quand</b> « Détecteur sous l&#x27;évier » détecte une fuite d&#x27;eau.</p><p><b>Alors la maison :</b></p><ol><li>Envoie une notification.</li><li>Allume tout dans la pièce Cuisine.</li></ol></div><div class=auto><h4>Cafetière du matin</h4><p><b>Quand</b> à 06 h 45.</p><p><b>Seulement si</b> on est le lundi, mardi, mercredi, jeudi, vendredi et « Claire » est à la maison.</p><p><b>Alors la maison :</b></p><ol><li>Allume « Prise de la cafetière ».</li></ol><p class=petit>Dernier déclenchement : 24 décembre 2026</p></div></div><div class=piece><h3>Entrée</h3><p class=rubrique>Ce que vous pouvez commander</p><table><tr><td>Lumière de l&#x27;entrée</td><td class=petit>Lumière</td><td></td></tr><tr><td>Serrure de la porte d&#x27;entrée</td><td class=petit>Serrure</td><td></td></tr></table><p class=rubrique>Ce qui se fait tout seul ici</p><div class=auto><h4>Bouton de chevet</h4><p><b>Quand</b> on actionne « Bouton de chevet » (remote button short press button 1).</p><p><b>Alors la maison :</b></p><ol><li>Selon la situation — si « Lumière de la chambre » est allumé : éteint « Lumière de la chambre », puis verrouille « Serrure de la porte d&#x27;entrée » ; sinon : allume « Lumière de la chambre ».</li></ol><p class=petit>Dernier déclenchement : 23 décembre 2026</p></div><div class=auto><h4>Lumière de l&#x27;entrée au passage</h4><p><b>Quand</b> « Détecteur de l&#x27;entrée » détecte un mouvement.</p><p><b>Seulement si</b> il fait nuit.</p><p><b>Alors la maison :</b></p><ol><li>Allume « Lumière de l&#x27;entrée ».</li><li>Attend 3 min.</li><li>Éteint « Lumière de l&#x27;entrée ».</li></ol><p class=petit>Dernier déclenchement : 24 décembre 2026</p></div></div><div class=piece><h3>Salon</h3><p class=rubrique>Ce que vous pouvez commander</p><table><tr><td>Lampadaire du salon</td><td class=petit>Lumière</td><td></td></tr><tr><td>Plafonnier du salon</td><td class=petit>Lumière</td><td>Interrupteur double à gauche de la porte, bouton du haut.</td></tr><tr><td>Volet de la baie vitrée</td><td class=petit>Volet ou store</td><td>Bouton à droite de la baie vitrée.</td></tr><tr><td>Chauffage du salon</td><td class=petit>Chauffage</td><td>Molette sur le thermostat mural ; revient au programme le lendemain.</td></tr></table><p class=rubrique>Ce qui se fait tout seul ici</p><div class=auto><h4>Accueil au retour</h4><p><b>Quand</b> « Claire » rentre à la maison.</p><p><b>Seulement si</b> « Soleil » est couché.</p><p><b>Alors la maison :</b></p><ol><li>Applique l&#x27;ambiance « Soirée ».</li></ol><p class=petit>Dernier déclenchement : 23 décembre 2026</p></div><div class=auto><h4>Chauffage coupé fenêtre ouverte</h4><p><b>Quand</b> « Fenêtre du salon » s&#x27;ouvre pendant au moins 2 min.</p><p><b>Alors la maison :</b></p><ol><li>Coupe « Chauffage du salon ».</li><li>Attend qu&#x27;un événement se produise.</li><li>Règle la température de « Chauffage du salon » à 20 °C.</li></ol><p class=note>C&#x27;est normal si le radiateur refroidit quand on aère.</p><p class=petit>Dernier déclenchement : 20 décembre 2026</p></div><div class=auto><h4>Volets fermés à la tombée de la nuit</h4><p><b>Quand</b> 30 min après le coucher du soleil.</p><p><b>Alors la maison :</b></p><ol><li>Ferme « Volet de la baie vitrée », « Volet de la chambre ».</li></ol><p class=petit>Dernier déclenchement : 23 décembre 2026</p></div></div></section>
+<section><h2>Étage</h2><div class=piece><h3>Chambre parentale</h3><p class=rubrique>Ce que vous pouvez commander</p><table><tr><td>Lumière de la chambre</td><td class=petit>Lumière</td><td></td></tr><tr><td>Volet de la chambre</td><td class=petit>Volet ou store</td><td></td></tr></table><p class=rubrique>Ce qui se fait tout seul ici</p><div class=auto><h4>Bouton de chevet</h4><p><b>Quand</b> on actionne « Bouton de chevet » (remote button short press button 1).</p><p><b>Alors la maison :</b></p><ol><li>Selon la situation — si « Lumière de la chambre » est allumé : éteint « Lumière de la chambre », puis verrouille « Serrure de la porte d&#x27;entrée » ; sinon : allume « Lumière de la chambre ».</li></ol><p class=petit>Dernier déclenchement : 23 décembre 2026</p></div><div class=auto><h4>Volets fermés à la tombée de la nuit</h4><p><b>Quand</b> 30 min après le coucher du soleil.</p><p><b>Alors la maison :</b></p><ol><li>Ferme « Volet de la baie vitrée », « Volet de la chambre ».</li></ol><p class=petit>Dernier déclenchement : 23 décembre 2026</p></div></div><div class=piece><h3>Salle de bain</h3><p class=rubrique>Ce que vous pouvez commander</p><table><tr><td>Extracteur de la salle de bain</td><td class=petit>Ventilation</td><td></td></tr></table><p class=rubrique>Ce qui se fait tout seul ici</p><div class=auto><h4>Extracteur après la douche</h4><p><b>Quand</b> « Humidité de la salle de bain » dépasse 70.</p><p><b>Alors la maison :</b></p><ol><li>Met en marche « Extracteur de la salle de bain ».</li><li>Attend 20 min.</li><li>Arrête « Extracteur de la salle de bain ».</li></ol><p class=petit>Dernier déclenchement : 24 décembre 2026</p></div></div></section>
+<section><h2>Autres pièces</h2><div class=piece><h3>Jardin</h3><p class=rubrique>Ce que vous pouvez commander</p><table><tr><td>Éclairage du jardin</td><td class=petit>Lumière</td><td></td></tr></table><p class=rubrique>Ce qui se fait tout seul ici</p><p class=petit>Désactivées pour l'instant : Éclairage du jardin en été.</p></div></section>
+<section><h2>Pour toute la maison</h2><p>Ces automatismes ne sont liés à aucune pièce en particulier.</p><div class=auto><h4>Sauvegarde hebdomadaire</h4><p class=vide>Détail non lisible depuis Home Assistant (automatisation écrite à la main, hors de l'éditeur). À décrire dans les notes.</p><p class=petit>Dernier déclenchement : 21 décembre 2026</p></div></section>
+<section><h2>Automatismes désactivés</h2><p>Ils existent mais ne tournent pas en ce moment.</p><div class=auto><h4>Éclairage du jardin en été <span class=off>désactivée</span></h4><p><b>Quand</b> au coucher du soleil.</p><p><b>Alors la maison :</b></p><ol><li>Allume « Éclairage du jardin ».</li><li>Attend 2 h.</li><li>Éteint « Éclairage du jardin ».</li></ol><p class=petit>Dernier déclenchement : 14 septembre 2026</p></div></section>
+<footer>10 automatismes relevés, dont 9 actifs · 6 pièces · Home Assistant 2026.12.1<br>Livret produit par lecture seule : rien n'a été modifié dans la maison.</footer>
+</main></body></html>
